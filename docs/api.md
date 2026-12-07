@@ -165,6 +165,21 @@ Notas técnicas: los archivos permanecen en la bóveda (nunca se copian ni modif
 cuando mtime+tamaño no cambian (vigilancia barata); la sincronización automática usa un hilo de
 sondeo que reutiliza hashes y despierta al worker.
 
+## Fase 6 (implementada) — Multimodal
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/api/v1/images/documents/{id}` | Imágenes del documento: origen (`upload`/`pdf-embedded`), página, coordenadas, dimensiones, texto OCR y descripción si existe. |
+| GET | `/api/v1/images/{id}/file` | Archivo original servido desde `data/` (nunca modificado, §12.7). |
+| GET | `/api/v1/images/{id}/thumbnail` | Miniatura JPEG generada bajo demanda y persistida. |
+| POST | `/api/v1/images/{id}/analyze` | Análisis con el modelo de visión (`vision_model`); sin pregunta → descripción canónica que se guarda; 503 honesto si no hay modelo u Ollama está caído. |
+| GET | `/api/v1/system/multimodal` | Compatibilidad real (§12): versión de Ollama, modelos de visión/embeddings instalados y prueba de embeddings con dimensiones; sin asumir espacio texto-imagen común. |
+
+Notas técnicas: el OCR corre con tesseract (idiomas realmente instalados; la página de PDF sin
+texto se rasteriza a 200 ppp); las imágenes incrustadas se extraen con PyMuPDF conservando
+página y rectángulo; los límites `ocr_max_pages`, `images_max_per_document` y
+`vision_max_images_analyzed` protegen la RAM (§997) y son editables en Configuración.
+
 ## Endpoints planificados (según especificación §16)
 
 | Dominio | Rutas | Fase |

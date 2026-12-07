@@ -43,6 +43,12 @@ EDITABLE_KEYS: dict[str, dict[str, Any]] = {
     "vision_model": _meta("modelos", rebuild=True),
     "chat_temperature": _meta("modelos"),
     "chat_num_ctx": _meta("modelos"),
+    # --- Multimodal (Fase 6, §12: límites para no saturar RAM) ---
+    "ocr_enabled": _meta("multimodal"),
+    "ocr_language": _meta("multimodal"),
+    "ocr_max_pages": _meta("multimodal"),
+    "images_max_per_document": _meta("multimodal"),
+    "vision_max_images_analyzed": _meta("multimodal"),
     # --- RAG ---
     "chunk_size_tokens": _meta("rag"),
     "chunk_overlap_tokens": _meta("rag"),

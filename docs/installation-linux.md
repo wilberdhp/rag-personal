@@ -127,6 +127,11 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
 - **Wiki y conocimientos** (Fase 5): conecta tu bóveda Obsidian (ruta existente), pulsa
   «Sincronizar ahora» y revisa las notas sincronizadas; crea un borrador desde el chat con
   «Borrador en Obsidian» y comprueba el archivo en `04-Notas-IA/` de tu bóveda.
+- **Multimodal** (Fase 6): sube imágenes o PDFs escaneados y revisa la galería del
+  explorador (OCR, página y coordenadas). Requisitos locales: `tesseract` instalado
+  (`apt install tesseract-ocr tesseract-ocr-spa` para español) y, para descripciones
+  visuales, un modelo de visión en Ollama (`ollama pull gemma3:4b`) elegido en
+  Configuración → Modelos → vision_model; sin él, todo sigue funcionando con OCR.
 - **Biblioteca**: arrastra un PDF o un `.md`; en unos segundos pasa a *Procesado* y al expandirlo
   se ven sus fragmentos con capítulo/páginas. Subir el mismo archivo dos veces muestra el aviso
   de duplicado (SHA-256).

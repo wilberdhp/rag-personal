@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 class SettingFieldMeta(BaseModel):
     """Metadatos de una clave editable (para pintar el formulario en la UI)."""
 
-    section: Literal["modelos", "rag", "sistema", "privacidad"]
+    section: Literal["modelos", "rag", "sistema", "privacidad", "multimodal"]
     type: Literal["str", "int", "float", "bool"]
     rebuild: bool = False
     description: str = ""

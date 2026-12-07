@@ -37,7 +37,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     )
   }
   if (!res.ok) {
-    throw new ApiError(res.status, `La API respondió ${res.status} en ${path}`)
+    // el backend envía mensajes comprensibles en `detail`; se muestran tal cual
+    let message = `La API respondió ${res.status} en ${path}`
+    try {
+      const body = (await res.json()) as { detail?: string }
+      if (body.detail) message = body.detail
+    } catch {
+      // sin cuerpo JSON: se conserva el mensaje genérico
+    }
+    throw new ApiError(res.status, message)
   }
   return (await res.json()) as T
 }
@@ -256,4 +264,34 @@ export async function createDraftNote(input: { title: string; content: string })
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   })
+}
+
+/* --- Imágenes y visión (Fase 6, §12) --- */
+
+import type { ImageAnalyzeResult, ImageAssetItem, MultimodalProbe } from "@/types/api"
+
+export async function listDocumentImages(documentId: string): Promise<ImageAssetItem[]> {
+  return request<ImageAssetItem[]>(`/images/documents/${documentId}`)
+}
+
+export async function analyzeImage(imageId: string, question: string): Promise<ImageAnalyzeResult> {
+  return request<ImageAnalyzeResult>(`/images/${imageId}/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  })
+}
+
+export async function getMultimodalProbe(): Promise<MultimodalProbe> {
+  return request<MultimodalProbe>("/system/multimodal")
+}
+
+/** URL directa del archivo original (la sirve la API desde data/, §19). */
+export function imageFileUrl(imageId: string): string {
+  return `${API_URL}/images/${imageId}/file`
+}
+
+/** URL de la miniatura JPEG generada bajo demanda. */
+export function imageThumbnailUrl(imageId: string): string {
+  return `${API_URL}/images/${imageId}/thumbnail`
 }

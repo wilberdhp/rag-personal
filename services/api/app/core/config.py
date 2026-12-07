@@ -108,6 +108,19 @@ class Settings(BaseSettings):
     # Vigilancia: segundos entre sondeos de la bóveda
     obsidian_sync_interval_seconds: int = Field(default=30, ge=5, le=3600)
 
+    # --- Multimodal (Fase 6, §12/§997) ---
+    # vision_model ya existía (None = análisis visual desactivado: la app no
+    # inventa descripciones; OCR y metadatos siguen funcionando).
+    # OCR local con tesseract (requiere el binario; idiomas instalados)
+    ocr_enabled: bool = True
+    # Idiomas tesseract, p. ej. "eng" o "spa+eng" si tesseract-ocr-spa está instalado
+    ocr_language: str = Field(default="eng", max_length=32)
+    # Límites para no saturar RAM (§18/§997): páginas OCR por PDF escaneado,
+    # imágenes extraídas por PDF y análisis visuales por documento.
+    ocr_max_pages: int = Field(default=50, ge=0, le=2000)
+    images_max_per_document: int = Field(default=60, ge=0, le=2000)
+    vision_max_images_analyzed: int = Field(default=12, ge=0, le=500)
+
     @model_validator(mode="after")
     def _validate_relations(self) -> "Settings":
         if self.chunk_overlap_tokens >= self.chunk_size_tokens:

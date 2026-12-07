@@ -6,8 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ModelStatusRow } from "@/components/model-status"
+import { useQuery } from "@tanstack/react-query"
+
 import { useSystemModels, useSystemStatus } from "@/hooks/use-system"
-import { getSettings, putSettings } from "@/lib/api"
+import { getMultimodalProbe, getSettings, putSettings } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type {
   InstalledModel,
@@ -36,6 +38,11 @@ const SECTION_TITLES: Record<SettingFieldMeta["section"], { title: string; descr
     title: "Privacidad",
     description:
       "Búsqueda externa (opcional, desactivada por defecto; sin efecto hasta que exista proveedor) y confirmación de operaciones destructivas.",
+  },
+  multimodal: {
+    title: "Multimodal (imágenes y OCR)",
+    description:
+      "OCR local con tesseract y límites de RAM (§12/§997). El modelo de visión se elige en «Modelos»: si Ollama no lo tiene, la app sigue con OCR y nunca inventa descripciones.",
   },
 }
 
@@ -96,6 +103,7 @@ function ModelSelect({
 export function SettingsPage() {
   const status = useSystemStatus()
   const models = useSystemModels()
+  const probe = useQuery({ queryKey: ["multimodal-probe"], queryFn: getMultimodalProbe })
   const [settings, setSettings] = useState<SettingsResponse | null>(null)
   const [draft, setDraft] = useState<Record<string, SettingValue>>({})
   const [busy, setBusy] = useState(false)
@@ -143,6 +151,7 @@ export function SettingsPage() {
       rag: [],
       sistema: [],
       privacidad: [],
+      multimodal: [],
     }
     if (!settings) return bySection
     for (const [key, meta] of Object.entries(settings.meta)) {
@@ -310,6 +319,49 @@ export function SettingsPage() {
               <CardDescription>{SECTION_TITLES.privacidad.description}</CardDescription>
             </CardHeader>
             <CardContent>{grouped.privacidad.map(renderField)}</CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{SECTION_TITLES.multimodal.title}</CardTitle>
+              <CardDescription>{SECTION_TITLES.multimodal.description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {grouped.multimodal.map(renderField)}
+              {probe.data && (
+                <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+                  <p className="font-medium text-foreground/80">Compatibilidad real verificada (§12)</p>
+                  <p className="mt-1">
+                    Ollama:{" "}
+                    {probe.data.ollama_version ? (
+                      <Badge variant="success">v{probe.data.ollama_version}</Badge>
+                    ) : (
+                      <Badge variant="destructive">sin conexión</Badge>
+                    )}{" "}
+                    · Visión instalada:{" "}
+                    {probe.data.vision_models.length > 0 ? (
+                      <Badge variant="secondary">{probe.data.vision_models.join(", ")}</Badge>
+                    ) : (
+                      <Badge variant="muted">ninguna</Badge>
+                    )}{" "}
+                    · Embeddings:{" "}
+                    {probe.data.embed_test_ok ? (
+                      <Badge variant="success">verificados (dim {probe.data.embed_dimensions})</Badge>
+                    ) : (
+                      <Badge variant="muted">sin verificar</Badge>
+                    )}
+                  </p>
+                  {probe.data.notes.map((note) => (
+                    <p key={note} className="mt-1">
+                      · {note}
+                    </p>
+                  ))}
+                  <p className="mt-1">
+                    Estrategia de reserva: {probe.data.fallback_strategy}
+                  </p>
+                </div>
+              )}
+            </CardContent>
           </Card>
 
           <Card>

@@ -28,9 +28,21 @@ from app.ingestion.structures import ParsedDocument
 from app.models import Chunk, Document, IngestionJob, utcnow
 from app.rag.indexing import index_document, remove_document_points
 
-# Formatos de la Fase 2 (PDF y Markdown); otros formatos llegarán con
-# adaptadores independientes en fases siguientes (sección 7).
-FORMAT_BY_SUFFIX = {".pdf": "pdf", ".md": "markdown", ".markdown": "markdown"}
+# Formatos de la Fase 2 (PDF y Markdown) y de la Fase 6 (imágenes, §12);
+# cada familia se resuelve con su extractor/pipeline sin cambiar el resto.
+FORMAT_BY_SUFFIX = {
+    ".pdf": "pdf",
+    ".md": "markdown",
+    ".markdown": "markdown",
+    ".png": "image",
+    ".jpg": "image",
+    ".jpeg": "image",
+    ".webp": "image",
+    ".gif": "image",
+    ".bmp": "image",
+    ".tif": "image",
+    ".tiff": "image",
+}
 
 
 class IngestionError(Exception):
@@ -99,9 +111,17 @@ def import_file(
     fmt = FORMAT_BY_SUFFIX.get(suffix)
     if fmt is None:
         raise UnsupportedFormatError(
-            f"Formato no soportado en la Fase 2: «{suffix or 'sin extensión'}». "
-            "Formatos admitidos: PDF y Markdown (.md, .markdown)."
+            f"Formato no soportado: «{suffix or 'sin extensión'}». "
+            "Formatos admitidos: PDF, Markdown (.md) e imágenes "
+            "(.png, .jpg, .jpeg, .webp, .gif, .bmp, .tif)."
         )
+    if fmt == "image":
+        try:
+            from app.vision.images import image_dimensions
+
+            image_dimensions(source)
+        except Exception as exc:
+            raise InvalidFileError(f"El archivo no es una imagen válida: {type(exc).__name__}") from exc
 
     max_bytes = settings.max_upload_mb * 1024 * 1024
     size = source.stat().st_size
@@ -155,7 +175,138 @@ def extract_parsed(settings: Settings, document: Document) -> ParsedDocument:
         return get_pdf_extractor().parse(source)
     if document.format == "markdown":
         return MarkdownParser().parse(source.read_text(encoding="utf-8", errors="replace"))
+    if document.format == "image":
+        # el enriquecimiento (OCR + descripción) ocurrió antes en process_job
+        from app.vision.pipeline import build_image_document
+
+        return build_image_document(document.title, None, None)
     raise UnsupportedFormatError(f"Formato no soportado: {document.format}")
+
+
+def _prepare_image_document(
+    session: Session, settings: Settings, document: Document
+) -> tuple[ParsedDocument, list[str]]:
+    """OCR + descripción de visión para una imagen subida (§12.1-§12.6).
+
+    Crea (o recrea en reprocesado) su ImageAsset con archivo original, texto
+    OCR y descripción; devuelve el ParsedDocument sintético y notas.
+    """
+    from app.models import ImageAsset
+    from app.vision.images import ExtractedImage
+    from app.vision.pipeline import build_image_document, describe_images, ocr_extracted_image
+
+    notes: list[str] = []
+    source = settings.data_dir / document.original_path
+
+    session.query(ImageAsset).filter(ImageAsset.document_id == document.id).delete()
+    # el original ya vive en data/documents/<id>/: la imagen del activo ES ese
+    # archivo (nunca se duplica ni se modifica, §12 "conservar originales")
+    asset = ImageAsset(
+        document_id=document.id,
+        rel_path=document.original_path,
+        source="upload",
+    )
+    try:
+        from PIL import Image
+
+        with Image.open(source) as img:
+            asset.width, asset.height = int(img.width), int(img.height)
+    except Exception:  # pragma: no cover - validado en import_file
+        asset.width, asset.height = 0, 0
+    session.add(asset)
+    session.flush()
+
+    image = ExtractedImage(
+        abs_path=source,
+        rel_path=document.original_path,
+        page=None,
+        location=None,
+        width=asset.width,
+        height=asset.height,
+        source="upload",
+    )
+    ocr_text = ocr_extracted_image(settings, image)
+    description = None
+    if settings.vision_model and settings.vision_max_images_analyzed > 0:
+        described = describe_images(settings, [(asset, image.abs_path)])
+        description = described.get(0)
+    if description:
+        asset.description = description
+        asset.description_model = settings.vision_model
+        from app.models import utcnow as _utcnow
+
+        asset.analyzed_at = _utcnow()
+    asset.ocr_text = ocr_text
+    session.flush()
+
+    if ocr_text:
+        notes.append("texto OCR extraído")
+    if description:
+        notes.append("descripción generada con visión")
+    if not ocr_text and not description:
+        notes.append("sin OCR ni visión disponibles; se indexa solo el título")
+    return build_image_document(document.title, ocr_text, description), notes
+
+
+def _enrich_pdf_multimodal(
+    session: Session, settings: Settings, document: Document, parsed: ParsedDocument
+) -> list[str]:
+    """OCR de páginas escaneadas + imágenes incrustadas de un PDF (§12)."""
+    from app.models import ImageAsset, utcnow as _utcnow
+    from app.vision.pipeline import (
+        collect_pdf_images,
+        describe_images,
+        enrich_pdf_with_ocr,
+        ocr_extracted_image,
+    )
+
+    notes: list[str] = []
+    source = settings.data_dir / document.original_path
+    images_dir = source.parent / "images"
+
+    notes.extend(enrich_pdf_with_ocr(settings, source, parsed))
+
+    if settings.images_max_per_document == 0:
+        return notes
+    drafts = collect_pdf_images(settings, source, images_dir)
+    if not drafts:
+        return notes
+
+    assets: list[tuple[ImageAsset, str | None]] = []
+    ocr_budget = settings.ocr_max_pages
+    for draft in drafts:
+        asset = ImageAsset(
+            document_id=document.id,
+            rel_path=draft.rel_path,
+            source="pdf-embedded",
+            page=draft.page,
+            location=draft.location,
+            width=draft.width,
+            height=draft.height,
+        )
+        if ocr_budget > 0:
+            text = ocr_extracted_image(settings, draft)
+            if text:
+                asset.ocr_text = text
+                ocr_budget -= 1
+        assets.append((asset, draft.abs_path))
+        session.add(asset)
+    session.flush()
+
+    described: dict[int, str] = {}
+    if settings.vision_model and settings.vision_max_images_analyzed > 0:
+        described = describe_images(settings, assets)
+        for index, text in described.items():
+            assets[index][0].description = text
+            assets[index][0].description_model = settings.vision_model
+            assets[index][0].analyzed_at = _utcnow()
+
+    notes.append(
+        f"{len(drafts)} imagen(es) extraída(s) del PDF"
+        + (f"; {len(described)} descrita(s) con visión" if described else "")
+        + "."
+    )
+    return notes
 
 
 def _cancel_requested(session: Session, job: IngestionJob) -> bool:
@@ -199,11 +350,22 @@ def process_job(session: Session, settings: Settings, job_id: str) -> None:
         return
 
     try:
+        multimodal_notes: list[str] = []
         if job.job_type == "reindex":
             # los fragmentos previos se recalculan desde cero
             session.query(Chunk).filter(Chunk.document_id == document.id).delete()
+            # Fase 6: los activos visuales también se regeneran (hash/re-OCR)
+            from app.models import ImageAsset
 
-        parsed = extract_parsed(settings, document)
+            session.query(ImageAsset).filter(ImageAsset.document_id == document.id).delete()
+
+        if document.format == "image":
+            parsed, image_notes = _prepare_image_document(session, settings, document)
+            multimodal_notes += image_notes
+        else:
+            parsed = extract_parsed(settings, document)
+            if document.format == "pdf":
+                multimodal_notes += _enrich_pdf_multimodal(session, settings, document, parsed)
         session.flush()
 
         if _cancel_requested(session, job):
@@ -248,7 +410,8 @@ def process_job(session: Session, settings: Settings, job_id: str) -> None:
             notes.append(job.detail)
         notes += [f"{len(drafts)} fragmentos", f"extractor: {parsed.extractor or 'desconocido'}"]
         if document.format == "pdf" and not drafts:
-            notes.append("sin texto extraíble (posible PDF escaneado; OCR llega en la Fase 6)")
+            notes.append("sin texto extraíble (PDF escaneado sin OCR disponible)")
+        notes += multimodal_notes
 
         # Fase 3: indexación (embeddings + Qdrant) tras verificar extracción y
         # fragmentación. Si Ollama/Qdrant no están disponibles, el documento

@@ -96,7 +96,7 @@ function ImportPanel({ subject }: { subject: string }) {
       <CardHeader>
         <CardTitle className="text-base">Importar documentos</CardTitle>
         <CardDescription>
-          PDF y Markdown (.md, .markdown) — Fase 2. Otros formatos llegarán con adaptadores propios.
+          PDF, Markdown (.md) e imágenes (.png, .jpg, .webp, .gif, .bmp, .tif) — Fases 2 y 6: las imágenes se procesan con OCR y visión.
           Se detectan duplicados por SHA-256; los originales nunca se modifican.
         </CardDescription>
       </CardHeader>
@@ -130,7 +130,7 @@ function ImportPanel({ subject }: { subject: string }) {
             ref={inputRef}
             type="file"
             multiple
-            accept=".pdf,.md,.markdown"
+            accept=".pdf,.md,.markdown,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff"
             className="hidden"
             onChange={onPick}
           />

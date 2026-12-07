@@ -102,7 +102,7 @@ export interface SystemModelsResponse {
 
 export type DocumentStatus = "pending" | "processing" | "processed" | "indexed" | "error"
 export type JobStatus = "queued" | "running" | "completed" | "error" | "cancelled"
-export type DocumentFormat = "pdf" | "markdown"
+export type DocumentFormat = "pdf" | "markdown" | "image"
 
 export interface DocumentItem {
   id: string
@@ -314,7 +314,7 @@ export type ChatStreamEvent =
 /* --- Configuración editable (Fase 4, §20) --- */
 
 export interface SettingFieldMeta {
-  section: "modelos" | "rag" | "sistema" | "privacidad"
+  section: "modelos" | "rag" | "sistema" | "privacidad" | "multimodal"
   type: "str" | "int" | "float" | "bool"
   rebuild: boolean
 }
@@ -392,4 +392,40 @@ export interface DraftCreated {
   rel_path: string
   obsidian_url: string
   path: string
+}
+
+/* --- Multimodal (Fase 6, §12) --- */
+
+export interface ImageAssetItem {
+  id: string
+  document_id: string
+  rel_path: string
+  source: "upload" | "pdf-embedded"
+  page: number | null
+  location: string | null
+  width: number
+  height: number
+  ocr_text: string | null
+  description: string | null
+  description_model: string | null
+  analyzed_at: string | null
+}
+
+export interface ImageAnalyzeResult {
+  image_id: string
+  model: string
+  answer: string
+  saved_as_description: boolean
+}
+
+export interface MultimodalProbe {
+  ollama_version: string | null
+  vision_models: string[]
+  vision_model_configured: string | null
+  embedding_models: string[]
+  embed_test_ok: boolean
+  embed_dimensions: number | null
+  shared_text_image_space: boolean
+  fallback_strategy: string
+  notes: string[]
 }

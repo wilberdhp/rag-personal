@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.db.base import ping_database
 from app.ingestion.service import library_counts
 from app.llm.ollama_client import OllamaClient, OllamaModel, model_matches
+from app.vision.service import probe_multimodal
 from app.rag.qdrant_service import QdrantService
 from app.schemas.system import (
     ConfiguredModelStatus,
@@ -168,3 +169,12 @@ async def read_system_models(
         installed=installed,
         configured=status.models,
     )
+
+
+@router.get(
+    "/multimodal",
+    summary="Compatibilidad multimodal real: versión de Ollama, modelos de visión y prueba de embeddings (§12)",
+)
+def multimodal_probe(settings: SettingsDep) -> dict:
+    probe = probe_multimodal(settings)
+    return probe.model_dump()

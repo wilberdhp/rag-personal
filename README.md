@@ -5,7 +5,7 @@ construye una biblioteca consultable con RAG (Ollama + Qdrant), integra tu bóve
 convierte tu material de estudio en flashcards, evaluaciones y rutas de aprendizaje. Todo se ejecuta
 en tu ordenador, sin servicios de IA en la nube.
 
-> **Estado: Fase 5 completada y verificada** (Fases 1-4 + Obsidian: bóveda sincronizada como wiki con borradores de IA).
+> **Estado: Fase 6 completada y verificada** (Fases 1-5 + multimodal: OCR, imágenes de PDF, visión y compatibilidad real).
 > El plan completo tiene 9 fases; ver [Fases de implementación](#fases-de-implementación).
 
 ---
@@ -144,6 +144,39 @@ en tu ordenador, sin servicios de IA en la nube.
   idempotencia, duplicados con la biblioteca, includes) y API (configure, status, notas,
   borradores, 404 de documentos externos).
 
+
+### Fase 6 — Análisis multimodal: texto, imágenes y libros
+
+- **Imágenes como documentos (§12)**: la Biblioteca acepta `.png/.jpg/.jpeg/.webp/.gif/.bmp/.tif`;
+  los originales se conservan íntegros y cada imagen genera un activo visual
+  (`image_assets`, migración 0005) con dimensiones, origen (`upload`) y resultados reales.
+- **OCR local con tesseract (§12.4/§12.8)**: las imágenes subidas y las páginas de PDF **sin
+  capa de texto** (documentos escaneados, detectadas con umbral de caracteres) se rasterizan a
+  200 ppp y pasan por OCR; el texto se añade como bloques con su página al pipeline normal, así
+  que el chunker, la indexación y las citas del chat funcionan igual. El idioma se elige en
+  Configuración (`ocr_language`; con `tesseract-ocr-spa` instalado, `spa+eng`).
+- **Extracción de imágenes de PDF (§12.2)**: PyMuPDF extrae las imágenes incrustadas con
+  **página y coordenadas** del rectángulo, descarta iconos diminutos y duplicados por hash de
+  píxeles, y respeta el límite por documento. Cada activo guarda además su texto OCR.
+- **Servicio de visión independiente (§12 Gemma 4 Vision)**: `app/vision/` analiza imágenes con
+  el modelo configurado (`vision_model`, p. ej. `gemma3:4b` o `llava`) vía Ollama `/api/generate`
+  (imagen reducida a 1024 px en base64). Prompts dedicados para descripción, diagramas, gráficos
+  y tablas; preguntas libres desde el explorador. Si Ollama no está accesible la app **no
+  inventa descripciones**: continúa con OCR y lo indica honestamente.
+- **Compatibilidad multimodal verificada (§12)**: `GET /system/multimodal` comprueba la versión
+  real de Ollama, los modelos de visión y de embeddings instalados y prueba una llamada de
+  embeddings real (dimensiones incluidas). No se asume un espacio vectorial común texto-imagen:
+  mientras no esté verificado, la estrategia es OCR + descripciones textuales indexadas con
+  EmbeddingGemma.
+- **Límites de RAM (§997, configurables)**: `ocr_max_pages`, `images_max_per_document` y
+  `vision_max_images_analyzed` — todos editables desde Configuración.
+- **Interfaz**: galería de imágenes en el explorador (miniaturas bajo demanda, badges de página,
+  OCR y visión), visor del original con ubicación, análisis con pregunta libre y respuesta
+  guardable como descripción; tarjeta «Multimodal» en Configuración con el informe real.
+- **Pruebas**: 23 nuevas (total **144**) para OCR real (imagen y página escaneada), extracción
+  con página/coordenadas/límites/iconos, pipeline de imágenes subidas y reprocesado, servicio de
+  visión con Ollama simulado y errores honestos, probe §12 y API de imágenes.
+
 ## Arquitectura (resumen)
 
 ```
@@ -252,7 +285,7 @@ Toda la configuración vive en variables con prefijo `PKAI_` (copia
 ## Pruebas
 
 ```bash
-npm run test:api        # 121 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian
+npm run test:api        # 144 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian, multimodal
 ```
 
 Las interacciones con Ollama/Qdrant se simulan con `httpx.MockTransport`; los escenarios de
@@ -270,7 +303,7 @@ La estrategia de pruebas por fase (RAG, Obsidian, estudio, persistencia) está d
 | 3 — Motor RAG | EmbeddingGemma, colección `knowledge_chunks`, búsqueda híbrida + RRF, citas verificables | ✅ **Entregada y verificada** |
 | 4 — Interfaz principal | Dashboard, chat (Markdown, copiar/regenerar/detener/modelo), explorador de fuentes, configuración editable (§20), historial de conversaciones | ✅ **Entregada y verificada** |
 | 5 — Obsidian | Bóveda configurable, sync incremental con hashes y vigilancia, enlaces rotos, borradores IA, `obsidian://open` | ✅ **Entregada y verificada** |
-| 6 — Multimodal | OCR, imágenes, visión con Ollama, referencias visuales | ⏳ Siguiente |
+| 6 — Multimodal | OCR de escaneados, imágenes de PDF con página/coords, visión Ollama, probe §12 | ✅ **Entregada y verificada** |
 | 7 — Estudio | Tutor, resúmenes, flashcards (FSRS), evaluaciones, rutas, estadísticas reales | ⏳ |
 | 8 — Mapa de conocimiento | Grafo de notas/conceptos, sugerencias de IA marcadas, visualización interactiva | ⏳ |
 | 9 — Optimización | Evaluación del RAG (30-50 preguntas), rendimiento, backups, estabilidad | ⏳ |

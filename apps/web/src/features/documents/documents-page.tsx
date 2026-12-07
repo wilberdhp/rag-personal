@@ -2,23 +2,28 @@ import { useEffect, useMemo, useState } from "react"
 
 import { Link, useSearchParams } from "react-router-dom"
 
+import { useQuery } from "@tanstack/react-query"
+
 import {
   FileText,
   Hash,
+  ImageIcon,
   ListFilter,
   Loader2,
   MessagesSquare,
   ScanSearch,
   Sheet,
   TerminalSquare,
+  WandSparkles,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useDocumentChunks, useDocumentDetail, useDocuments } from "@/hooks/use-library"
+import { analyzeImage, imageFileUrl, imageThumbnailUrl, listDocumentImages } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import type { ChunkItem, DocumentStatus } from "@/types/api"
+import type { ChunkItem, DocumentFormat, DocumentStatus, ImageAssetItem } from "@/types/api"
 
 const STATUS_LABELS: Record<DocumentStatus, string> = {
   pending: "En cola",
@@ -44,6 +49,157 @@ function chunkLocation(chunk: ChunkItem): string {
   return [...parts, page].filter(Boolean).join(" · ")
 }
 
+/** Galería multimodal del documento: miniaturas, OCR y análisis con visión (Fase 6, §12). */
+function ImageGalleryPanel({ documentId }: { documentId: string }) {
+  const images = useQuery({
+    queryKey: ["document-images", documentId],
+    queryFn: () => listDocumentImages(documentId),
+  })
+  const [selected, setSelected] = useState<ImageAssetItem | null>(null)
+  const [question, setQuestion] = useState("")
+  const [analysis, setAnalysis] = useState<{ text: string; saved: boolean } | null>(null)
+  const [analyzing, setAnalyzing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (images.isLoading) {
+    return null
+  }
+  const items = images.data ?? []
+  if (items.length === 0) {
+    return null
+  }
+
+  const runAnalysis = async (asset: ImageAssetItem) => {
+    setAnalyzing(true)
+    setError(null)
+    setAnalysis(null)
+    try {
+      const result = await analyzeImage(asset.id, question)
+      setAnalysis({ text: result.answer, saved: result.saved_as_description })
+    } catch (analyzeError) {
+      setError(
+        analyzeError instanceof Error
+          ? analyzeError.message
+          : "El análisis visual no está disponible ahora mismo."
+      )
+    } finally {
+      setAnalyzing(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ImageIcon className="h-4 w-4" aria-hidden /> Imágenes{" "}
+          <span className="text-muted-foreground">({items.length})</span>
+        </CardTitle>
+        <CardDescription>
+          Originales conservados con su texto OCR y descripción del modelo de visión (Fase 6).
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+          {items.map((asset) => (
+            <button
+              key={asset.id}
+              type="button"
+              onClick={() => {
+                setSelected(asset)
+                setAnalysis(null)
+                setError(null)
+              }}
+              className={cn(
+                "overflow-hidden rounded-md border text-left",
+                selected?.id === asset.id ? "border-primary" : "hover:bg-accent/40"
+              )}
+            >
+              <img
+                src={imageThumbnailUrl(asset.id)}
+                alt={asset.description ?? `Imagen${asset.page ? ` de la página ${asset.page}` : ""}`}
+                loading="lazy"
+                className="h-24 w-full bg-muted object-cover"
+              />
+              <span className="flex flex-wrap items-center gap-1 px-2 py-1.5 text-[10px] text-muted-foreground">
+                {asset.page != null && <Badge variant="muted">p. {asset.page}</Badge>}
+                {asset.ocr_text && <Badge variant="secondary">OCR</Badge>}
+                {asset.description && <Badge variant="success">visión</Badge>}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {selected && (
+          <div className="space-y-3 rounded-md border p-3">
+            <div className="grid gap-3 md:grid-cols-2">
+              <a href={imageFileUrl(selected.id)} target="_blank" rel="noreferrer" className="block">
+                <img
+                  src={imageFileUrl(selected.id)}
+                  alt={selected.description ?? "Imagen original"}
+                  className="max-h-72 w-full rounded-md border bg-muted object-contain"
+                />
+              </a>
+              <div className="space-y-2.5">
+                <p className="text-xs text-muted-foreground">
+                  <code className="font-mono">{selected.rel_path.split("/").slice(-1)[0]}</code> ·{" "}
+                  {selected.width}×{selected.height}
+                  {selected.location ? ` · ubicación ${selected.location}` : ""}
+                </p>
+                {selected.ocr_text && (
+                  <div>
+                    <p className="text-xs font-semibold">Texto OCR</p>
+                    <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border bg-background/40 p-2 text-xs">
+                      {selected.ocr_text}
+                    </p>
+                  </div>
+                )}
+                {selected.description && (
+                  <div>
+                    <p className="text-xs font-semibold">
+                      Descripción ({selected.description_model ?? "visión"})
+                    </p>
+                    <p className="whitespace-pre-wrap rounded-md border bg-background/40 p-2 text-xs">
+                      {selected.description}
+                    </p>
+                  </div>
+                )}
+                <div className="flex gap-1.5">
+                  <input
+                    value={question}
+                    onChange={(event) => setQuestion(event.target.value)}
+                    placeholder="¿Qué representa esta imagen?"
+                    className="w-full rounded-md border bg-card px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+                    aria-label="Pregunta para el modelo de visión"
+                  />
+                  <Button size="sm" onClick={() => void runAnalysis(selected)} disabled={analyzing}>
+                    {analyzing ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <WandSparkles className="h-4 w-4" />
+                    )}
+                    Analizar
+                  </Button>
+                </div>
+                {error && <p className="text-xs text-destructive">{error}</p>}
+                {analysis && (
+                  <div className="rounded-md border border-primary/40 bg-primary/5 p-2.5">
+                    <p className="whitespace-pre-wrap text-sm">{analysis.text}</p>
+                    {analysis.saved && (
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        Guardada como descripción de la imagen.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 /**
  * Explorador de fuentes (Fase 4, §15): lectura del contenido real de la
  * biblioteca fragmento a fragmento, con filtros, búsqueda dentro del documento
@@ -63,7 +219,7 @@ export function DocumentsPage() {
 
   const list = useDocuments({
     subject: subjectFilter || undefined,
-    format: (formatFilter || undefined) as "pdf" | "markdown" | undefined,
+    format: (formatFilter || undefined) as DocumentFormat | undefined,
     status: (statusFilter || undefined) as DocumentStatus | undefined,
     limit: 200,
   })
@@ -151,6 +307,7 @@ export function DocumentsPage() {
                   <option value="">Formato</option>
                   <option value="pdf">PDF</option>
                   <option value="markdown">Markdown</option>
+                  <option value="image">Imagen</option>
                 </select>
                 <select
                   value={statusFilter}
@@ -198,7 +355,11 @@ export function DocumentsPage() {
                   )}
                 >
                   <span className="flex items-center gap-2 text-sm font-medium">
-                    <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    {item.format === "image" ? (
+                      <ImageIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    ) : (
+                      <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    )}
                     <span className="min-w-0 flex-1 truncate">{item.title}</span>
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -294,6 +455,8 @@ export function DocumentsPage() {
                   )}
                 </CardContent>
               </Card>
+
+              <ImageGalleryPanel documentId={documentId} />
 
               <Card>
                 <CardHeader className="pb-3">
