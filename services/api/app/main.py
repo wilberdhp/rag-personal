@@ -20,12 +20,14 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import chat, documents, health, ingestion, search, system
+from app.api.routes import obsidian as obsidian_routes
 from app.api.routes import settings as settings_routes
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.core.runtime import RuntimeConfig
 from app.db.init_db import init_database
 from app.ingestion.worker import IngestionWorker
+from app.obsidian.watcher import ObsidianWatcher
 from app.rag.generation.chat_service import ChatService
 from app.rag.retrieval.search_service import SearchService
 
@@ -45,9 +47,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.worker = worker
         recovered = worker.recover_and_start()
         logger.info("Worker de ingesta iniciado (%d trabajo(s) en cola)", len(recovered))
+        # Vigilancia de la bóveda Obsidian (Fase 5): sondeo barato por hashes;
+        # se auto-desactiva si no hay bóveda configurada o auto_sync está apagado.
+        watcher = ObsidianWatcher(
+            app.state.session_factory, app.state.settings, on_job_queued=worker.enqueue
+        )
+        app.state.obsidian_watcher = watcher
+        watcher.start()
         try:
             yield
         finally:
+            watcher.stop()
             worker.shutdown()
 
     app = FastAPI(
@@ -98,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(health.router)
     api_v1.include_router(system.router)
     api_v1.include_router(settings_routes.router)
+    api_v1.include_router(obsidian_routes.router)
     api_v1.include_router(documents.router)
     api_v1.include_router(ingestion.router)
     api_v1.include_router(search.router)

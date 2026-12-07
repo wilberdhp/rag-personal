@@ -5,7 +5,7 @@ construye una biblioteca consultable con RAG (Ollama + Qdrant), integra tu bóve
 convierte tu material de estudio en flashcards, evaluaciones y rutas de aprendizaje. Todo se ejecuta
 en tu ordenador, sin servicios de IA en la nube.
 
-> **Estado: Fase 4 completada y verificada** (infraestructura + biblioteca + motor RAG + interfaz principal: MVP utilizable).
+> **Estado: Fase 5 completada y verificada** (Fases 1-4 + Obsidian: bóveda sincronizada como wiki con borradores de IA).
 > El plan completo tiene 9 fases; ver [Fases de implementación](#fases-de-implementación).
 
 ---
@@ -117,6 +117,33 @@ en tu ordenador, sin servicios de IA en la nube.
   overrides aplicados al momento, reconstrucción de servicios, conteo de indexados y campos de
   indexación en el detalle) + recall léxico con stopwords y fallback OR.
 
+
+### Fase 5 — Integración con Obsidian (wiki personal)
+
+- **Configuración de la bóveda (§11)**: la página *Wiki y conocimientos* conecta una carpeta
+  existente con carpetas a indexar/excluidas (`.obsidian` siempre fuera), carpeta de borradores
+  IA (se crea si falta) y sincronización automática. La ruta se valida (debe existir) y toda
+  escritura queda confinada a la carpeta de borradores: la IA jamás sobrescribe notas.
+- **Sincronización incremental (§11)**: escáner con YAML frontmatter, encabezados, etiquetas
+  (frontmatter + `#tag` del cuerpo) y enlaces internos `[[...]]`; altas, modificaciones (por
+  SHA-256 con reutilización de hash si el mtime/size no cambian) y bajas se aplican sobre la
+  biblioteca; los trabajos creados **despiertan al worker** (callback post-commit) para indexar
+  sin esperar reinicios; notas cuyo contenido ya existe en la biblioteca se omiten (sin
+  duplicados, §11.10). Migración 0004: `obsidian_vault` y `obsidian_notes`.
+- **Vigilancia automática**: hilo de sondeo (intervalo configurable) que reescanea la bóveda y
+  sincroniza cuando `auto_sync` está activado; se auto-desactiva si no hay bóveda.
+- **Wiki funcional**: estado de la bóveda con contadores reales, botón «Sincronizar ahora» con
+  resumen (+/~/-/sin cambios), lista de notas con estado de indexado, etiquetas y número de
+  enlaces, **detección de enlaces rotos** (destino sin nota), contenido real de cada nota y
+  apertura en Obsidian mediante el protocolo oficial `obsidian://open`.
+- **Borradores de IA (§11)**: botón «Borrador en Obsidian» en cada respuesta del chat y
+  creador manual en la Wiki; se escriben en la carpeta configurada con frontmatter
+  (`ia/borrador`, `source: ia`) y sufijo anti colisión: nunca sobrescriben notas existentes.
+- **Pruebas**: 21 nuevas (total **121**) para escáner (exclusiones, includes, hash incremental,
+  frontmatter/wikilinks, enlaces rotos, path traversal), sync (altas/cambios/bajas,
+  idempotencia, duplicados con la biblioteca, includes) y API (configure, status, notas,
+  borradores, 404 de documentos externos).
+
 ## Arquitectura (resumen)
 
 ```
@@ -225,7 +252,7 @@ Toda la configuración vive en variables con prefijo `PKAI_` (copia
 ## Pruebas
 
 ```bash
-npm run test:api        # 100 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable
+npm run test:api        # 121 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian
 ```
 
 Las interacciones con Ollama/Qdrant se simulan con `httpx.MockTransport`; los escenarios de
@@ -242,8 +269,8 @@ La estrategia de pruebas por fase (RAG, Obsidian, estudio, persistencia) está d
 | 2 — Biblioteca documental | Importación PDF/Markdown, extracción (Docling/PyMuPDF), chunking estructural, cola persistente, duplicados | ✅ **Entregada y verificada** |
 | 3 — Motor RAG | EmbeddingGemma, colección `knowledge_chunks`, búsqueda híbrida + RRF, citas verificables | ✅ **Entregada y verificada** |
 | 4 — Interfaz principal | Dashboard, chat (Markdown, copiar/regenerar/detener/modelo), explorador de fuentes, configuración editable (§20), historial de conversaciones | ✅ **Entregada y verificada** |
-| 5 — Obsidian | Bóveda, sincronización incremental, borradores de IA, `obsidian://open` | ⏳ Siguiente |
-| 6 — Multimodal | OCR, imágenes, visión con Ollama, referencias visuales | ⏳ |
+| 5 — Obsidian | Bóveda configurable, sync incremental con hashes y vigilancia, enlaces rotos, borradores IA, `obsidian://open` | ✅ **Entregada y verificada** |
+| 6 — Multimodal | OCR, imágenes, visión con Ollama, referencias visuales | ⏳ Siguiente |
 | 7 — Estudio | Tutor, resúmenes, flashcards (FSRS), evaluaciones, rutas, estadísticas reales | ⏳ |
 | 8 — Mapa de conocimiento | Grafo de notas/conceptos, sugerencias de IA marcadas, visualización interactiva | ⏳ |
 | 9 — Optimización | Evaluación del RAG (30-50 preguntas), rendimiento, backups, estabilidad | ⏳ |

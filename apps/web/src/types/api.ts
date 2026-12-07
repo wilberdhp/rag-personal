@@ -325,3 +325,71 @@ export interface SettingsResponse {
 }
 
 export type SettingValue = string | number | boolean | null
+
+/* --- Integración con Obsidian (Fase 5, §11) --- */
+
+export interface VaultStatus {
+  configured: boolean
+  path: string | null
+  name: string | null
+  drafts_dir: string | null
+  include_dirs: string[]
+  exclude_dirs: string[]
+  auto_sync: boolean
+  drafts_dir_exists: boolean
+  last_sync_at: string | null
+  last_sync_summary: {
+    added: string[]
+    updated: string[]
+    removed: string[]
+    skipped_duplicates: string[]
+    unchanged: number
+    jobs_queued: number
+    notes_total: number
+    synced_at: string
+  } | null
+  note_counts: Record<string, number>
+}
+
+export interface VaultConfigureInput {
+  path: string
+  include_dirs: string[]
+  exclude_dirs: string[]
+  drafts_dir: string
+  auto_sync: boolean
+}
+
+export interface ObsidianSyncResult {
+  added: string[]
+  updated: string[]
+  removed: string[]
+  skipped_duplicates: string[]
+  unchanged: number
+  jobs_queued: number
+  notes_total: number
+  synced_at: string
+}
+
+export interface ObsidianNoteItem {
+  document_id: string
+  rel_path: string
+  title: string | null
+  tags: string[]
+  links: string[]
+  headings: string[]
+  broken_links: string[]
+  document: DocumentItem
+}
+
+export interface ObsidianNoteDetailItem extends ObsidianNoteItem {
+  content: string
+  obsidian_url: string
+}
+
+export interface DraftCreated {
+  title: string
+  filename: string
+  rel_path: string
+  obsidian_url: string
+  path: string
+}

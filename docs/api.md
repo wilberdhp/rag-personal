@@ -149,6 +149,22 @@ También: `GET /api/v1/documents/{id}` incluye ahora `embedding_model` e `indexi
 explorador. La búsqueda léxica descarta palabras vacías ES/EN y aplica fallback OR cuando la
 AND estricta no devuelve resultados (mejora de recall del RAG).
 
+## Fase 5 (implementada) — Obsidian
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/api/v1/obsidian/status` | Estado de la bóveda: configurada o no, ruta, carpetas, auto-sync, carpeta de borradores y contadores reales por estado. |
+| POST | `/api/v1/obsidian/configure` | Configura/reconfigura la bóveda: valida que la ruta exista, sanea la carpeta de borradores (relativa, sin `..`), la crea si falta y guarda en `obsidian_vault`. |
+| POST | `/api/v1/obsidian/sync` | Sincroniza la bóveda: altas/modificaciones/bajas sobre la biblioteca con trabajos que despiertan al worker (callback post-commit); devuelve el resumen real (+/~/-/omitidas). |
+| GET | `/api/v1/obsidian/notes` | Notas con metadatos (frontmatter, etiquetas, encabezados, enlaces) y `broken_links` resueltos entre notas. |
+| GET | `/api/v1/obsidian/notes/{id}` | Contenido completo leído de la bóveda (con verificación anti path traversal), URI `obsidian://open` y enlaces rotos. |
+| POST | `/api/v1/obsidian/notes` | Crea un **borrador de IA** en la carpeta de borradores con frontmatter (`ia/borrador`, `source: ia`) y sufijo anti colisión: nunca sobrescribe notas (§11). |
+
+Notas técnicas: los archivos permanecen en la bóveda (nunca se copian ni modifican;
+`delete_document` no puede borrar nada fuera de `data/documents`, §19); el hash se reutiliza
+cuando mtime+tamaño no cambian (vigilancia barata); la sincronización automática usa un hilo de
+sondeo que reutiliza hashes y despierta al worker.
+
 ## Endpoints planificados (según especificación §16)
 
 | Dominio | Rutas | Fase |

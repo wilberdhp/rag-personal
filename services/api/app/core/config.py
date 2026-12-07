@@ -99,6 +99,15 @@ class Settings(BaseSettings):
     # Confirmación antes de operaciones destructivas (borrar documentos, etc.)
     confirm_destructive: bool = True
 
+    # --- Obsidian (Fase 5, §11/§20) ---
+    # La ruta de la bóveda, las carpetas incluir/excluir y la sincronización
+    # automática se gestionan por POST /api/v1/obsidian/configure (validan que
+    # existan) y viven en la tabla obsidian_vault: una única fuente de verdad.
+    # Carpeta de borradores generados por IA (relativa a la bóveda)
+    obsidian_drafts_dir: str = Field(default="04-Notas-IA", max_length=512)
+    # Vigilancia: segundos entre sondeos de la bóveda
+    obsidian_sync_interval_seconds: int = Field(default=30, ge=5, le=3600)
+
     @model_validator(mode="after")
     def _validate_relations(self) -> "Settings":
         if self.chunk_overlap_tokens >= self.chunk_size_tokens:

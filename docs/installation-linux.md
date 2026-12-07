@@ -124,6 +124,9 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
   que falta. También puedes seleccionar los modelos desde **Configuración** sin tocar el `.env`.
 - **Configuración** (Fase 4): cambia valores (p. ej. `retrieval_top_k`), guarda y recarga; el
   ajuste persiste tras reiniciar. Una URL externa (no localhost) se rechaza con un aviso.
+- **Wiki y conocimientos** (Fase 5): conecta tu bóveda Obsidian (ruta existente), pulsa
+  «Sincronizar ahora» y revisa las notas sincronizadas; crea un borrador desde el chat con
+  «Borrador en Obsidian» y comprueba el archivo en `04-Notas-IA/` de tu bóveda.
 - **Biblioteca**: arrastra un PDF o un `.md`; en unos segundos pasa a *Procesado* y al expandirlo
   se ven sus fragmentos con capítulo/páginas. Subir el mismo archivo dos veces muestra el aviso
   de duplicado (SHA-256).

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } fro
 
 import { Link } from "react-router-dom"
 
+import { useQuery } from "@tanstack/react-query"
+
 import {
   AlertTriangle,
   BookMarked,
@@ -19,6 +21,7 @@ import {
   Sparkles,
   Square,
   Trash2,
+  WandSparkles,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -27,9 +30,11 @@ import { Card, CardContent } from "@/components/ui/card"
 import { useSystemModels } from "@/hooks/use-system"
 import {
   chatStream,
+  createDraftNote,
   deleteConversation,
   getConversation,
   getSettings,
+  getVaultStatus,
   listConversations,
   putSettings,
 } from "@/lib/api"
@@ -93,6 +98,8 @@ export function ChatPage() {
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const models = useSystemModels()
+  const vault = useQuery({ queryKey: ["obsidian-status"], queryFn: getVaultStatus })
+  const [draftStatus, setDraftStatus] = useState<{ id: string; text: string } | null>(null)
 
   const refreshConversations = () => {
     listConversations(30)
@@ -218,6 +225,22 @@ export function ChatPage() {
       window.setTimeout(() => setCopiedId(null), 1600)
     } catch {
       setError("No se pudo copiar la respuesta al portapapeles.")
+    }
+  }
+
+  /** Guarda la respuesta como borrador de IA en la bóveda (§11: nunca sobrescribe). */
+  const saveAsDraft = async (message: UiMessage) => {
+    if (!message.content.trim()) return
+    const firstLine = message.content.trim().split("\n")[0].replace(/^#+\s*/, "")
+    const title = (firstLine.slice(0, 80) || "Respuesta del chat").trim()
+    try {
+      const draft = await createDraftNote({ title, content: message.content })
+      setDraftStatus({ id: message.id, text: `Borrador creado: ${draft.rel_path}` })
+      window.setTimeout(() => setDraftStatus(null), 6000)
+    } catch (draftError) {
+      setError(
+        draftError instanceof Error ? draftError.message : "No se pudo crear el borrador en la bóveda."
+      )
     }
   }
 
@@ -401,7 +424,7 @@ export function ChatPage() {
                     )}
                     {message.role === "assistant" && <CitationChips citations={message.citations ?? []} />}
                     {message.role === "assistant" && !message.streaming && message.content && (
-                      <div className="mt-2 flex items-center gap-1.5">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => void copyMessage(message)}
@@ -418,6 +441,17 @@ export function ChatPage() {
                             </>
                           )}
                         </button>
+                        {vault.data?.configured && (
+                          <button
+                            type="button"
+                            onClick={() => void saveAsDraft(message)}
+                            className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                            aria-label="Guardar como borrador en Obsidian"
+                            title="Guarda la respuesta en la carpeta de borradores IA de tu bóveda"
+                          >
+                            <WandSparkles className="h-3 w-3" aria-hidden /> Borrador en Obsidian
+                          </button>
+                        )}
                         {message.id === lastAssistantId && (
                           <button
                             type="button"
@@ -430,6 +464,12 @@ export function ChatPage() {
                           </button>
                         )}
                       </div>
+                    )}
+                    {draftStatus?.id === message.id && (
+                      <p className="mt-1.5 text-xs text-success">
+                        <WandSparkles className="mr-1 inline h-3 w-3" aria-hidden />
+                        {draftStatus.text}
+                      </p>
                     )}
                   </div>
                 </div>

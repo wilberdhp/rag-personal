@@ -214,3 +214,46 @@ export async function putSettings(
     body: JSON.stringify({ values }),
   })
 }
+
+/* --- Obsidian (Fase 5, §11/§16) --- */
+
+import type {
+  DraftCreated,
+  ObsidianNoteDetailItem,
+  ObsidianNoteItem,
+  ObsidianSyncResult,
+  VaultConfigureInput,
+  VaultStatus,
+} from "@/types/api"
+
+export async function getVaultStatus(): Promise<VaultStatus> {
+  return request<VaultStatus>("/obsidian/status")
+}
+
+export async function configureVault(input: VaultConfigureInput): Promise<VaultStatus> {
+  return request<VaultStatus>("/obsidian/configure", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  })
+}
+
+export async function syncVault(): Promise<ObsidianSyncResult> {
+  return request<ObsidianSyncResult>("/obsidian/sync", { method: "POST" })
+}
+
+export async function listObsidianNotes(limit = 500): Promise<ObsidianNoteItem[]> {
+  return request<ObsidianNoteItem[]>(`/obsidian/notes?${queryString({ limit })}`)
+}
+
+export async function getObsidianNote(documentId: string): Promise<ObsidianNoteDetailItem> {
+  return request<ObsidianNoteDetailItem>(`/obsidian/notes/${documentId}`)
+}
+
+export async function createDraftNote(input: { title: string; content: string }): Promise<DraftCreated> {
+  return request<DraftCreated>("/obsidian/notes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  })
+}

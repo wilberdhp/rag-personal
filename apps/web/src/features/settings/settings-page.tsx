@@ -335,7 +335,13 @@ export function SettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Obsidian y almacenamiento</CardTitle>
-              <CardDescription>La bóveda y sus ajustes llegan con la Fase 5.</CardDescription>
+              <CardDescription>
+                La bóveda se configura en{" "}
+                <a href="/knowledge" className="underline underline-offset-2">
+                  Wiki y conocimientos
+                </a>{" "}
+                (ruta, carpetas y sincronización automática — Fase 5).
+              </CardDescription>
             </CardHeader>
             <CardContent>
               {status.data && (
