@@ -92,3 +92,25 @@ def test_fts_query_with_special_characters_does_not_crash(app) -> None:
     # los operadores FTS5 de la consulta se filtran/escapan y no rompen el MATCH
     hits = lexical.search('velocidad "media" AND (posición)')
     assert len(hits) == 1
+
+
+def test_fts_drops_stopwords_and_falls_back_to_or(app) -> None:
+    """Las palabras vacías no anulan el recall (§9: recuperar información)."""
+    with app.state.session_factory() as session:
+        _create_document_with_chunk(
+            session,
+            app.state.settings,
+            content=(
+                "La presión osmótica mide la fuerza necesaria para detener el flujo "
+                "de agua a través de una membrana semipermeable."
+            ),
+        )
+
+    lexical = LexicalSearch(app.state.session_factory)
+    # "qué"/"es"/"la" son stopwords; los términos clave están en el texto
+    hits = lexical.search("¿Qué es la presión osmótica?")
+    assert len(hits) == 1
+
+    # aunque un término no exista, el fallback OR conserva el recall y ordena por BM25
+    hits = lexical.search("presión osmótica crioscopía")
+    assert len(hits) == 1

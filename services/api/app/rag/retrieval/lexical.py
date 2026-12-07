@@ -20,18 +20,28 @@ _TOKEN_RE = re.compile(r"[\wáéíóúüñ]+", re.UNICODE)
 _MAX_TOKENS = 12
 # operadores FTS5 que, entrecomillados, serían términos literales sin valor
 _OPERATOR_WORDS = {"and", "or", "not"}
+# palabras vacías ES/EN habituales en preguntas: no aportan al BM25 y con
+# semántica AND pueden anular el recall de la consulta
+_STOPWORDS = {
+    "que", "qué", "cual", "cuál", "quien", "quién", "como", "cómo",
+    "donde", "dónde", "cuando", "cuándo", "por", "para", "con", "sin", "del",
+    "los", "las", "una", "unos", "unas", "sobre", "entre", "hacia", "the",
+    "what", "which", "who", "how", "does", "did", "was", "were",
+}
 
 
-def fts_match_query(query: str) -> str:
+def fts_match_query(query: str, *, drop_stopwords: bool = True) -> str:
     """Convierte la consulta libre en una consulta FTS5 segura.
 
-    Se trocea en términos, se descartan los operadores literales (and/or/not),
+    Se trocea en términos, se descartan operadores literales y palabras vacías,
     se escapan entre comillas (la sintaxis de FTS5 trataría comillas,
     paréntesis o guiones como operadores) y se unen con AND implícito. Términos
     de menos de 2 caracteres se descartan.
     """
     tokens = [token.lower() for token in _TOKEN_RE.findall(query) if len(token) >= 2]
     tokens = [token for token in tokens if token not in _OPERATOR_WORDS]
+    if drop_stopwords:
+        tokens = [token for token in tokens if token not in _STOPWORDS]
     tokens = tokens[:_MAX_TOKENS]
     if not tokens:
         return ""
@@ -89,6 +99,22 @@ class LexicalSearch:
                     "limit": limit,
                 },
             ).mappings().all()
+            if not rows:
+                # fallback OR: la AND estricta puede quedar vacía aunque los
+                # términos clave existan; BM25 ordena por relevancia igualmente
+                or_match = " OR ".join(_TOKEN_RE.findall(match))
+                if or_match and or_match != match:
+                    rows = session.execute(
+                        statement,
+                        {
+                            "match": or_match,
+                            "subject": subject,
+                            "document_id": document_id,
+                            "format": format,
+                            "content_type": content_type,
+                            "limit": limit,
+                        },
+                    ).mappings().all()
         finally:
             session.close()
 

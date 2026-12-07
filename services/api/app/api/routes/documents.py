@@ -152,7 +152,7 @@ def get_document(db: DbSession, document_id: str) -> DocumentDetail:
 def list_document_chunks(
     db: DbSession,
     document_id: str,
-    limit: int = Query(20, ge=1, le=200),
+    limit: int = Query(20, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ) -> PaginatedChunks:
     document = db.get(Document, document_id)

@@ -37,10 +37,10 @@ export function useDocumentDetail(documentId: string | null) {
   })
 }
 
-export function useDocumentChunks(documentId: string | null) {
+export function useDocumentChunks(documentId: string | null, limit = 20) {
   return useQuery({
-    queryKey: ["chunks", documentId],
-    queryFn: () => api.documents.chunks(documentId as string, 20, 0),
+    queryKey: ["chunks", documentId, limit],
+    queryFn: () => api.documents.chunks(documentId as string, limit, 0),
     enabled: !!documentId,
   })
 }

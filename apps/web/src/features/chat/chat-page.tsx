@@ -1,29 +1,39 @@
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react"
 
+import { Link } from "react-router-dom"
+
 import {
   AlertTriangle,
   BookMarked,
   BrainCircuit,
+  Check,
+  Copy,
   GraduationCap,
   Library,
   Loader2,
   MessagesSquare,
   Plus,
+  RefreshCw,
   Search as SearchIcon,
   Send,
   Sparkles,
+  Square,
   Trash2,
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { useSystemModels } from "@/hooks/use-system"
 import {
   chatStream,
   deleteConversation,
   getConversation,
+  getSettings,
   listConversations,
+  putSettings,
 } from "@/lib/api"
+import { Markdown } from "@/lib/markdown"
 import { cn } from "@/lib/utils"
 import type {
   ChatMode,
@@ -39,6 +49,7 @@ interface UiMessage {
   citations?: Citation[]
   streaming?: boolean
   noEvidence?: boolean
+  interrupted?: boolean
 }
 
 function CitationChips({ citations }: { citations: Citation[] }) {
@@ -46,17 +57,22 @@ function CitationChips({ citations }: { citations: Citation[] }) {
   return (
     <div className="mt-3 flex flex-wrap gap-1.5 border-t pt-2.5">
       {citations.map((citation) => (
-        <span
+        <Link
           key={`${citation.number}-${citation.chunk_id}`}
-          className="inline-flex max-w-[22rem] items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs text-muted-foreground"
-          title={citation.chapter ? `${citation.chapter} · ${citation.section ?? ""}` : undefined}
+          to={`/documents?doc=${citation.document_id}&chunk=${citation.chunk_id}`}
+          className="inline-flex max-w-[22rem] items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          title={
+            citation.chapter
+              ? `${citation.chapter} · ${citation.section ?? ""} — ver en el explorador`
+              : "Ver en el explorador"
+          }
         >
           <BookMarked className="h-3 w-3 shrink-0" aria-hidden />
           <span className="font-medium text-foreground">[{citation.number}]</span>
           <span className="truncate">{citation.document_title}</span>
           {citation.chapter && <span className="truncate">· {citation.chapter}</span>}
           {citation.page_start && <span>· p. {citation.page_start}</span>}
-        </span>
+        </Link>
       ))}
     </div>
   )
@@ -72,7 +88,11 @@ export function ChatPage() {
   const [error, setError] = useState<string | null>(null)
   const [lastContext, setLastContext] = useState<{ mode: string; sources: number; warnings: string[] } | null>(null)
   const [conversations, setConversations] = useState<ConversationItem[]>([])
+  const [chatModel, setChatModel] = useState<string | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const models = useSystemModels()
 
   const refreshConversations = () => {
     listConversations(30)
@@ -82,36 +102,38 @@ export function ChatPage() {
 
   useEffect(() => {
     refreshConversations()
+    getSettings()
+      .then((response) => setChatModel((response.values.chat_model as string) ?? ""))
+      .catch(() => setChatModel(null))
   }, [])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
   }, [messages])
 
-  const send = async () => {
-    const text = input.trim()
-    if (!text || busy) return
+  const patchAssistant = (assistantId: string, patch: Partial<UiMessage>) =>
+    setMessages((prev) =>
+      prev.map((message) => (message.id === assistantId ? { ...message, ...patch } : message))
+    )
+
+  const runStream = async (text: string, currentConversationId: string | null) => {
     const assistantId = `assistant-${Date.now()}`
     setMessages((prev) => [
       ...prev,
-      { id: `user-${Date.now()}`, role: "user", content: text },
       { id: assistantId, role: "assistant", content: "", streaming: true },
     ])
-    setInput("")
-    setError(null)
     setBusy(true)
+    setError(null)
     setLastContext(null)
 
-    const patchAssistant = (patch: Partial<UiMessage>) =>
-      setMessages((prev) =>
-        prev.map((message) => (message.id === assistantId ? { ...message, ...patch } : message))
-      )
+    const controller = new AbortController()
+    abortRef.current = controller
 
     try {
       await chatStream(
         {
           message: text,
-          conversation_id: conversationId,
+          conversation_id: currentConversationId,
           mode,
           subject: subject || undefined,
         },
@@ -126,7 +148,7 @@ export function ChatPage() {
                 sources: event.sources.length,
                 warnings: event.warnings,
               })
-              patchAssistant({ citations: event.sources })
+              patchAssistant(assistantId, { citations: event.sources })
               break
             case "token":
               setMessages((prev) =>
@@ -138,7 +160,7 @@ export function ChatPage() {
               )
               break
             case "done":
-              patchAssistant({
+              patchAssistant(assistantId, {
                 citations: event.citations,
                 streaming: false,
                 noEvidence: event.no_evidence,
@@ -146,19 +168,65 @@ export function ChatPage() {
               break
             case "error":
               setError(event.message)
-              patchAssistant({ streaming: false })
+              patchAssistant(assistantId, { streaming: false, interrupted: true })
               break
           }
-        }
+        },
+        controller.signal
+      )
+      // si el stream terminó sin evento done (interrumpido), marcar honestamente
+      setMessages((prev) =>
+        prev.map((message) =>
+          message.id === assistantId && message.streaming
+            ? { ...message, streaming: false, interrupted: true }
+            : message
+        )
       )
     } catch (streamError) {
       setError(streamError instanceof Error ? streamError.message : "Error inesperado en el chat.")
+      patchAssistant(assistantId, { streaming: false, interrupted: true })
     } finally {
-      setMessages((prev) =>
-        prev.map((message) => (message.streaming ? { ...message, streaming: false } : message))
-      )
+      abortRef.current = null
       setBusy(false)
       refreshConversations()
+    }
+  }
+
+  const send = async () => {
+    const text = input.trim()
+    if (!text || busy) return
+    setMessages((prev) => [...prev, { id: `user-${Date.now()}`, role: "user", content: text }])
+    setInput("")
+    await runStream(text, conversationId)
+  }
+
+  const regenerate = async () => {
+    if (busy) return
+    const lastUser = [...messages].reverse().find((message) => message.role === "user")
+    if (!lastUser) return
+    await runStream(lastUser.content, conversationId)
+  }
+
+  const stop = () => {
+    abortRef.current?.abort()
+  }
+
+  const copyMessage = async (message: UiMessage) => {
+    try {
+      await navigator.clipboard.writeText(message.content)
+      setCopiedId(message.id)
+      window.setTimeout(() => setCopiedId(null), 1600)
+    } catch {
+      setError("No se pudo copiar la respuesta al portapapeles.")
+    }
+  }
+
+  const changeModel = async (next: string) => {
+    setChatModel(next)
+    try {
+      await putSettings({ chat_model: next === "" ? null : next })
+    } catch {
+      setError("No se pudo cambiar el modelo de chat; revisa la Configuración.")
     }
   }
 
@@ -212,15 +280,18 @@ export function ChatPage() {
     setLastContext(null)
   }
 
+  const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id
+  const installedModels = models.data?.installed.map((m) => m.name) ?? []
+
   return (
     <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_16rem]">
       <div className="flex min-h-0 flex-col gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Chat con mi conocimiento</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Preguntas con respuesta fundamentada en tu biblioteca (RAG con citas verificables) o tutor
-            personal en modo Aprendizaje. Las citas se generan desde los metadatos reales recuperados,
-            nunca inventadas por el modelo.
+            Respuestas fundamentadas en tu biblioteca con citas verificables, o tutor personal en
+            modo Aprendizaje. Las citas se generan desde los metadatos recuperados, nunca inventadas
+            por el modelo.
           </p>
         </div>
 
@@ -247,6 +318,22 @@ export function ChatPage() {
               <GraduationCap className="h-4 w-4" aria-hidden /> Aprendizaje
             </button>
           </div>
+          <select
+            value={chatModel && installedModels.includes(chatModel) ? chatModel : "__current"}
+            onChange={(event) => void changeModel(event.target.value === "__current" ? chatModel ?? "" : event.target.value)}
+            className="rounded-md border bg-card px-2 py-1.5 text-sm"
+            aria-label="Modelo de chat"
+            title="Modelo de generación (se guarda en la configuración)"
+          >
+            {chatModel && !installedModels.includes(chatModel) && (
+              <option value="__current">{chatModel} (no instalado)</option>
+            )}
+            {installedModels.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
           <input
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
@@ -263,8 +350,8 @@ export function ChatPage() {
           </p>
         ) : (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <BrainCircuit className="h-3.5 w-3.5" aria-hidden /> Tutor personal: usa tu biblioteca cuando
-            aporta y marca lo demás como explicación propia del modelo.
+            <BrainCircuit className="h-3.5 w-3.5" aria-hidden /> Tutor personal: usa tu biblioteca
+            cuando aporta y marca lo demás como explicación propia.
           </p>
         )}
 
@@ -275,8 +362,8 @@ export function ChatPage() {
                 <MessagesSquare className="h-8 w-8 text-muted-foreground/50" aria-hidden />
                 <p className="text-sm font-medium text-foreground/80">Empieza una conversación</p>
                 <p className="max-w-[46ch] text-xs text-muted-foreground">
-                  Pregunta sobre tus documentos importados y indexados. La respuesta incluirá citas
-                  con documento, capítulo y página.
+                  Pregunta sobre tus documentos importados e indexados. La respuesta llega en
+                  streaming con citas que enlazan al fragmento original.
                 </p>
               </div>
             ) : (
@@ -293,17 +380,57 @@ export function ChatPage() {
                         : "border bg-card"
                     )}
                   >
-                    <p className="whitespace-pre-wrap">{message.content || "…"}</p>
+                    {message.role === "user" ? (
+                      <p className="whitespace-pre-wrap">{message.content}</p>
+                    ) : (
+                      <Markdown text={message.content || "…"} />
+                    )}
                     {message.streaming && (
                       <Loader2 className="mt-1.5 h-3.5 w-3.5 animate-spin text-muted-foreground" aria-hidden />
                     )}
+                    {message.interrupted && !message.streaming && (
+                      <p className="mt-2 text-xs text-warning">
+                        Generación interrumpida (el texto mostrado no se guardó en el historial).
+                      </p>
+                    )}
                     {message.noEvidence && (
                       <p className="mt-2 flex items-center gap-1.5 text-xs text-warning">
-                        <Sparkles className="h-3.5 w-3.5" aria-hidden /> Respuesta sin evidencia en la
-                        biblioteca (modo Biblioteca).
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden /> Respuesta sin evidencia en
+                        la biblioteca (modo Biblioteca).
                       </p>
                     )}
                     {message.role === "assistant" && <CitationChips citations={message.citations ?? []} />}
+                    {message.role === "assistant" && !message.streaming && message.content && (
+                      <div className="mt-2 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void copyMessage(message)}
+                          className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                          aria-label="Copiar respuesta"
+                        >
+                          {copiedId === message.id ? (
+                            <>
+                              <Check className="h-3 w-3" aria-hidden /> Copiada
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" aria-hidden /> Copiar
+                            </>
+                          )}
+                        </button>
+                        {message.id === lastAssistantId && (
+                          <button
+                            type="button"
+                            onClick={() => void regenerate()}
+                            disabled={busy}
+                            className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-50"
+                            aria-label="Regenerar respuesta"
+                          >
+                            <RefreshCw className="h-3 w-3" aria-hidden /> Regenerar
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))
@@ -314,8 +441,8 @@ export function ChatPage() {
             {lastContext && (
               <p className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <SearchIcon className="h-3.5 w-3.5" aria-hidden />
-                Fuentes recuperadas: <Badge variant="secondary">{lastContext.sources}</Badge> · búsqueda{" "}
-                <Badge variant="muted">{lastContext.mode}</Badge>
+                Fuentes recuperadas: <Badge variant="secondary">{lastContext.sources}</Badge> ·
+                búsqueda <Badge variant="muted">{lastContext.mode}</Badge>
                 {lastContext.warnings.map((warning) => (
                   <span key={warning} className="text-warning">· {warning}</span>
                 ))}
@@ -340,9 +467,15 @@ export function ChatPage() {
                 className="min-h-[2.6rem] flex-1 resize-none rounded-md border bg-card px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring"
                 aria-label="Mensaje para el asistente"
               />
-              <Button onClick={() => void send()} disabled={busy || !input.trim()} size="icon">
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              </Button>
+              {busy ? (
+                <Button onClick={stop} size="icon" variant="destructive" aria-label="Detener generación">
+                  <Square className="h-4 w-4" />
+                </Button>
+              ) : (
+                <Button onClick={() => void send()} disabled={!input.trim()} size="icon">
+                  <Send className="h-4 w-4" />
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -369,7 +502,7 @@ export function ChatPage() {
                   type="button"
                   className="min-w-0 flex-1 truncate text-left"
                   onClick={() => void openConversation(conversation.id)}
-                  title={conversation.title}
+                  title={`${conversation.title} · ${conversation.message_count} mensajes`}
                 >
                   {conversation.title}
                 </button>

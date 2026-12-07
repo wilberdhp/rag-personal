@@ -5,7 +5,7 @@ construye una biblioteca consultable con RAG (Ollama + Qdrant), integra tu bóve
 convierte tu material de estudio en flashcards, evaluaciones y rutas de aprendizaje. Todo se ejecuta
 en tu ordenador, sin servicios de IA en la nube.
 
-> **Estado: Fase 3 completada y verificada** (infraestructura + biblioteca documental + motor RAG).
+> **Estado: Fase 4 completada y verificada** (infraestructura + biblioteca + motor RAG + interfaz principal: MVP utilizable).
 > El plan completo tiene 9 fases; ver [Fases de implementación](#fases-de-implementación).
 
 ---
@@ -85,6 +85,37 @@ en tu ordenador, sin servicios de IA en la nube.
 - **Pruebas**: 38 nuevas (total **86**) cubriendo los criterios RAG de §22: embeddings, indexación,
   recuperación, filtros por asignatura, híbrida, citas, respuesta sin evidencia, borrado de
   fragmentos del índice al eliminar un documento y persistencia de conversaciones.
+
+
+### Fase 4 — Interfaz principal (MVP utilizable)
+
+- **Configuración editable (§20)**: página con los valores efectivos (base del `.env` +
+  sobrescrituras persistidas en la tabla `user_settings`, migración 0003) agrupados en Modelos,
+  RAG, Servicios locales y Privacidad. `PUT /api/v1/settings` valida cada valor contra las
+  mismas restricciones del entorno (mínimos/máximos reutilizados del modelo `Settings`), exige
+  servicios locales para las URLs (§19), comprueba solapamiento < tamaño de fragmento y
+  reconstruye los servicios RAG al cambiar un modelo o URL. Los ajustes sobreviven a reinicios
+  y las claves protegidas (`data_dir`, `db_url`, worker) no son editables.
+- **Configuración en tiempo de ejecución**: `RuntimeConfig` superpone las sobrescrituras al
+  `Settings`; los valores escalares (top_k, temperatura, tamaños) surten efecto al instante.
+- **Explorador de fuentes funcional**: lista filtrable (categoría, formato, estado, texto),
+  metadatos completos del documento (incluido modelo de embeddings y config de la colección),
+  fragmentos con capítulo/sección/páginas, búsqueda dentro del documento y **enlaces directos
+  desde las citas del chat** (`/documents?doc=<id>&chunk=<id>`). El endpoint de fragmentos
+  acepta hasta 500 por página.
+- **Chat mejorado (§15)**: respuestas en **Markdown** (encabezados, listas, tablas, bloques de
+  código; fórmulas `$...$` mostradas monoespaciadas hasta el render matemático de la Fase 7),
+  **copiar respuesta**, **regenerar**, **detener generación** (AbortController; el texto
+  interrumpido no se persiste, honesto), **selector de modelo** instalado (guarda en la
+  configuración) y citas que enlazan al fragmento del explorador. Recall léxico mejorado:
+  palabras vacías ES/EN fuera de la consulta y fallback OR cuando la AND no devuelve nada.
+- **Dashboard (§15)**: documentos, indexados, fragmentos, páginas procesadas y trabajos activos
+  (reales), estado de Ollama/Qdrant/SQLite, modelos configurados, **últimas conversaciones**
+  (persistidas) y **actividad reciente** (trabajos). Estados vacíos honestos en repasos,
+  progreso y mapa (Fases 7-8).
+- **Pruebas**: 14 nuevas (total **100**) para settings (validación, persistencia tras reinicio,
+  overrides aplicados al momento, reconstrucción de servicios, conteo de indexados y campos de
+  indexación en el detalle) + recall léxico con stopwords y fallback OR.
 
 ## Arquitectura (resumen)
 
@@ -194,7 +225,7 @@ Toda la configuración vive en variables con prefijo `PKAI_` (copia
 ## Pruebas
 
 ```bash
-npm run test:api        # 86 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación
+npm run test:api        # 100 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable
 ```
 
 Las interacciones con Ollama/Qdrant se simulan con `httpx.MockTransport`; los escenarios de
@@ -210,8 +241,8 @@ La estrategia de pruebas por fase (RAG, Obsidian, estudio, persistencia) está d
 | 1 — Infraestructura | Monorepo, FastAPI, SQLite, Qdrant (Docker), Ollama, health checks, UI base | ✅ **Entregada y verificada** |
 | 2 — Biblioteca documental | Importación PDF/Markdown, extracción (Docling/PyMuPDF), chunking estructural, cola persistente, duplicados | ✅ **Entregada y verificada** |
 | 3 — Motor RAG | EmbeddingGemma, colección `knowledge_chunks`, búsqueda híbrida + RRF, citas verificables | ✅ **Entregada y verificada** |
-| 4 — Interfaz principal | Pulido de chat/explorador, configuración editable, gestión documental avanzada | ⏳ Siguiente |
-| 5 — Obsidian | Bóveda, sincronización incremental, borradores de IA, `obsidian://open` | ⏳ |
+| 4 — Interfaz principal | Dashboard, chat (Markdown, copiar/regenerar/detener/modelo), explorador de fuentes, configuración editable (§20), historial de conversaciones | ✅ **Entregada y verificada** |
+| 5 — Obsidian | Bóveda, sincronización incremental, borradores de IA, `obsidian://open` | ⏳ Siguiente |
 | 6 — Multimodal | OCR, imágenes, visión con Ollama, referencias visuales | ⏳ |
 | 7 — Estudio | Tutor, resúmenes, flashcards (FSRS), evaluaciones, rutas, estadísticas reales | ⏳ |
 | 8 — Mapa de conocimiento | Grafo de notas/conceptos, sugerencias de IA marcadas, visualización interactiva | ⏳ |

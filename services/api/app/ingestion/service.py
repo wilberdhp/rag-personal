@@ -401,9 +401,15 @@ def library_counts(session: Session) -> dict[str, int]:
         .select_from(IngestionJob)
         .where(IngestionJob.status.in_(("queued", "running")))
     ).scalar_one()
+    indexed = session.execute(
+        select(func.count())
+        .select_from(Document)
+        .where(Document.status == "indexed")
+    ).scalar_one()
     return {
         "documents": int(documents),
         "chunks": int(chunks),
         "pages": int(pages or 0),
+        "indexed": int(indexed),
         "active_jobs": int(active_jobs),
     }

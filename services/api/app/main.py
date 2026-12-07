@@ -20,8 +20,10 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import chat, documents, health, ingestion, search, system
+from app.api.routes import settings as settings_routes
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
+from app.core.runtime import RuntimeConfig
 from app.db.init_db import init_database
 from app.ingestion.worker import IngestionWorker
 from app.rag.generation.chat_service import ChatService
@@ -60,16 +62,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
 
-    app.state.settings = settings
+    # --- Configuración en tiempo de ejecución (Fase 4, §20) ---
+    # El RuntimeConfig superpone las sobrescrituras persistidas en user_settings
+    # al Settings del .env; los servicios lo leen de forma dinámica.
+    runtime = RuntimeConfig(settings)
+    runtime.load_overrides(session_factory)
+    if runtime.overrides:
+        logger.info("Configuración de usuario aplicada: %s", ", ".join(sorted(runtime.overrides)))
+
+    app.state.settings = runtime
     app.state.engine = engine
     app.state.session_factory = session_factory
 
     # --- Servicios del motor RAG (Fase 3) ---
     # Los transportes pueden sustituirse en pruebas sobrescribiendo estos
     # atributos de app.state (contratos estables de la especificación §5).
-    search_service = SearchService(settings, session_factory)
-    app.state.search_service = search_service
-    app.state.chat_service = ChatService(settings, session_factory, search_service)
+    def rebuild_rag_services() -> None:
+        """Reconstruye búsqueda y chat con la configuración efectiva actual."""
+        search_service = SearchService(runtime, session_factory)
+        app.state.search_service = search_service
+        app.state.chat_service = ChatService(runtime, session_factory, search_service)
+
+    rebuild_rag_services()
+    app.state.rebuild_rag_services = rebuild_rag_services
 
     app.add_middleware(
         CORSMiddleware,
@@ -82,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1 = APIRouter(prefix="/api/v1")
     api_v1.include_router(health.router)
     api_v1.include_router(system.router)
+    api_v1.include_router(settings_routes.router)
     api_v1.include_router(documents.router)
     api_v1.include_router(ingestion.router)
     api_v1.include_router(search.router)

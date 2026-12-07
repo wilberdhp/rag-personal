@@ -151,10 +151,12 @@ export async function deleteConversation(id: string): Promise<{ deleted: boolean
 /**
  * Chat en streaming: consume el SSE de POST /chat y reparte los eventos
  * (meta → context → token* → done | error) al callback proporcionado.
+ * ``signal`` permite interrumpir la generación (§15) desde la interfaz.
  */
 export async function chatStream(
   body: ChatRequestBody,
-  onEvent: (event: ChatStreamEvent) => void
+  onEvent: (event: ChatStreamEvent) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   let res: Response
   try {
@@ -162,8 +164,12 @@ export async function chatStream(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     })
-  } catch {
+  } catch (fetchError) {
+    if (fetchError instanceof DOMException && fetchError.name === "AbortError") {
+      return // interrupción solicitada por el usuario: no es un error
+    }
     throw new ApiError(0, `No se pudo conectar con la API local (${API_URL}). ¿Está arrancada?`)
   }
   if (!res.ok || !res.body) {
@@ -189,4 +195,22 @@ export async function chatStream(
       }
     }
   }
+}
+
+/* --- Configuración (Fase 4, §20) --- */
+
+import type { SettingsResponse, SettingValue } from "@/types/api"
+
+export async function getSettings(): Promise<SettingsResponse> {
+  return request<SettingsResponse>("/settings")
+}
+
+export async function putSettings(
+  values: Record<string, SettingValue>
+): Promise<SettingsResponse> {
+  return request<SettingsResponse>("/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ values }),
+  })
 }

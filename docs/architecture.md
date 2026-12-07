@@ -146,8 +146,10 @@ erDiagram
 ```
 
 También forman parte del esquema (Fase 2+): `Conversation`, `Message`, `IngestionJob`,
-`Subject`, `StudyPlan`, `StudyTopic`, `ReviewEvent`, `Quiz`, `QuizQuestion`, `QuizAttempt`,
-`UserSettings`, `ObsidianVault`, `KnowledgeConcept` — según la especificación (sección 17).
+`SearchHistory` (Fase 3, migración 0002) y `UserSettings` (Fase 4, migración 0003 —
+sobrescrituras de configuración que `RuntimeConfig` aplica sobre el `.env`); quedan para las
+fases siguientes `Subject`, `StudyPlan`, `StudyTopic`, `ReviewEvent`, `Quiz`, `QuizQuestion`,
+`QuizAttempt`, `ObsidianVault` y `KnowledgeConcept` — según la especificación (sección 17).
 
 **Reparto de responsabilidad**: SQLite guarda todo lo que necesita administración independiente
 (documentos, conversaciones, progreso de estudio, configuración); Qdrant es solo el índice de

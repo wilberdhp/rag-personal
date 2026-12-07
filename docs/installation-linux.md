@@ -121,7 +121,9 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
   explícito de que no encontró fuentes (sin llamar al modelo).
 - Los modelos necesarios para el RAG completo: `ollama pull embeddinggemma` y tu modelo de chat
   (p. ej. `gemma4:12b`); sin ellos, la indexación queda «pendiente» y el chat informa del modelo
-  que falta.
+  que falta. También puedes seleccionar los modelos desde **Configuración** sin tocar el `.env`.
+- **Configuración** (Fase 4): cambia valores (p. ej. `retrieval_top_k`), guarda y recarga; el
+  ajuste persiste tras reiniciar. Una URL externa (no localhost) se rechaza con un aviso.
 - **Biblioteca**: arrastra un PDF o un `.md`; en unos segundos pasa a *Procesado* y al expandirlo
   se ven sus fragmentos con capítulo/páginas. Subir el mismo archivo dos veces muestra el aviso
   de duplicado (SHA-256).

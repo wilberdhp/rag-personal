@@ -92,6 +92,13 @@ class Settings(BaseSettings):
     # Tamaño máximo de archivo al importar (MB).
     max_upload_mb: int = Field(default=100, ge=1, le=4096)
 
+    # --- Privacidad (Fase 4, §20) ---
+    # Búsqueda externa: opcional y desactivada por defecto (§10); sin efecto
+    # hasta que exista el proveedor de búsqueda web
+    external_search_enabled: bool = False
+    # Confirmación antes de operaciones destructivas (borrar documentos, etc.)
+    confirm_destructive: bool = True
+
     @model_validator(mode="after")
     def _validate_relations(self) -> "Settings":
         if self.chunk_overlap_tokens >= self.chunk_size_tokens:

@@ -64,6 +64,7 @@ class CountsStatus(BaseModel):
     documents: int
     chunks: int
     pages: int
+    indexed: int = 0
     active_jobs: int
 
 

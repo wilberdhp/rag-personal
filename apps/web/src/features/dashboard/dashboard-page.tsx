@@ -13,16 +13,23 @@ import {
   Waypoints,
 } from "lucide-react"
 
+import { useEffect, useState } from "react"
+
+import { Link } from "react-router-dom"
+
 import { useQueryClient } from "@tanstack/react-query"
 
 import { EmptyState } from "@/components/empty-state"
 import { ModelStatusRow } from "@/components/model-status"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { StatusCard } from "@/features/dashboard/components/status-card"
+import { useIngestionJobs } from "@/hooks/use-library"
 import { useSystemStatus } from "@/hooks/use-system"
+import { listConversations } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import type { CountsStatus, SystemStatus } from "@/types/api"
+import type { ConversationItem, CountsStatus, SystemStatus } from "@/types/api"
 
 function basename(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path
@@ -55,10 +62,16 @@ function StatCard({
 
 function LibraryStats({ counts }: { counts: CountsStatus }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
       <StatCard icon={FileText} label="Documentos" value={counts.documents} hint="importados a la biblioteca" />
-      <StatCard icon={Layers} label="Fragmentos" value={counts.chunks} hint="listos para el RAG de la Fase 3" />
-      <StatCard icon={BookOpen} label="Páginas procesadas" value={counts.pages} hint="de documentos procesados" />
+      <StatCard
+        icon={Layers}
+        label="Indexados"
+        value={counts.indexed}
+        hint="listos para el RAG (con embeddings)"
+      />
+      <StatCard icon={Layers} label="Fragmentos" value={counts.chunks} hint="textuales, tablas y código" />
+      <StatCard icon={BookOpen} label="Páginas procesadas" value={counts.pages} hint="de documentos procesados e indexados" />
       <StatCard icon={Activity} label="Trabajos activos" value={counts.active_jobs} hint="en cola o en proceso" />
     </div>
   )
@@ -148,8 +161,8 @@ function ModelsCard({ data }: { data: SystemStatus }) {
       <CardHeader>
         <CardTitle className="text-base">Modelos de IA</CardTitle>
         <CardDescription>
-          Configurados en <code className="font-mono text-xs">services/api/.env</code>; la selección
-          desde la interfaz llega en la Fase 4. Sin nombres fijados en el código.
+          Se seleccionan desde <code className="font-mono text-xs">Configuración</code> (Fase 4) y
+          se validan contra los instalados en Ollama. Sin nombres fijados en el código.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -162,6 +175,95 @@ function ModelsCard({ data }: { data: SystemStatus }) {
             ? `${data.models.available.length} modelos disponibles en Ollama.`
             : "Con Ollama detenido no se puede comprobar qué modelos están instalados."}
         </p>
+      </CardContent>
+    </Card>
+  )
+}
+
+const JOB_BADGE: Record<string, "secondary" | "warning" | "success" | "destructive" | "muted"> = {
+  queued: "secondary",
+  running: "warning",
+  completed: "success",
+  error: "destructive",
+  cancelled: "muted",
+}
+
+function RecentActivity() {
+  const jobs = useIngestionJobs({ limit: 6 })
+  const recent = jobs.data?.items.slice(0, 6) ?? []
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Actividad reciente</CardTitle>
+        <CardDescription>Últimos trabajos de importación y reprocesado.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-1.5">
+        {recent.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Sin actividad todavía: importa tu primer documento en la Biblioteca.
+          </p>
+        ) : (
+          recent.map((job) => (
+            <div key={job.id} className="flex items-center gap-2 text-sm">
+              <Badge variant={JOB_BADGE[job.status] ?? "muted"}>{job.status}</Badge>
+              <span className="min-w-0 flex-1 truncate">
+                {job.job_type === "reindex" ? "Reprocesado · " : ""}
+                {job.detail ?? job.id}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {new Date(job.created_at).toLocaleString("es-ES", {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                })}
+              </span>
+            </div>
+          ))
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function RecentConversations() {
+  const [conversations, setConversations] = useState<ConversationItem[]>([])
+
+  useEffect(() => {
+    listConversations(6)
+      .then(setConversations)
+      .catch(() => setConversations([]))
+  }, [])
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Últimas conversaciones</CardTitle>
+        <CardDescription>Historial persistente del chat con tu conocimiento.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-1.5">
+        {conversations.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Sin conversaciones todavía:{" "}
+            <Link to="/chat" className="underline underline-offset-2">
+              prueba el chat
+            </Link>
+            .
+          </p>
+        ) : (
+          conversations.map((conversation) => (
+            <Link
+              key={conversation.id}
+              to="/chat"
+              className={cn(
+                "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm hover:bg-accent/60"
+              )}
+            >
+              <MessagesSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{conversation.title}</span>
+              <Badge variant="muted">{conversation.message_count}</Badge>
+            </Link>
+          ))
+        )}
       </CardContent>
     </Card>
   )
@@ -219,13 +321,12 @@ export function DashboardPage() {
           <LibraryStats counts={status.data.counts} />
           <ModelsCard data={status.data} />
 
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <EmptyState
-              icon={MessagesSquare}
-              title="Últimas conversaciones"
-              description="El historial del chat con tu conocimiento aparecerá cuando el motor RAG esté activo."
-              phase={4}
-            />
+          <div className="grid gap-4 md:grid-cols-2">
+            <RecentConversations />
+            <RecentActivity />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
             <EmptyState
               icon={Layers}
               title="Próximos repasos"

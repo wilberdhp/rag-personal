@@ -1,192 +1,373 @@
-import type { ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+
+import { Check, Loader2, RefreshCw, Save, TriangleAlert } from "lucide-react"
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ModelStatusRow } from "@/components/model-status"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { ModelStatusRow } from "@/components/model-status"
 import { useSystemModels, useSystemStatus } from "@/hooks/use-system"
-import type { InstalledModel } from "@/types/api"
+import { getSettings, putSettings } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import type {
+  InstalledModel,
+  SettingFieldMeta,
+  SettingsResponse,
+  SettingValue,
+} from "@/types/api"
 
-function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+const SECTION_TITLES: Record<SettingFieldMeta["section"], { title: string; description: string }> = {
+  modelos: {
+    title: "Modelos",
+    description:
+      "Cambio de modelo, temperatura y contexto. Al guardar se reconstruyen los servicios y el estado se comprueba contra los instalados en Ollama.",
+  },
+  rag: {
+    title: "RAG",
+    description:
+      "Fragmentación, recuperación, umbral de similitud, búsqueda híbrida (RRF) y límite de contexto. Surte efecto de inmediato.",
+  },
+  sistema: {
+    title: "Servicios locales",
+    description:
+      "URLs de Ollama y Qdrant. Solo se aceptan servicios locales (127.0.0.1 / localhost) según la política de privacidad (§19).",
+  },
+  privacidad: {
+    title: "Privacidad",
+    description:
+      "Búsqueda externa (opcional, desactivada por defecto; sin efecto hasta que exista proveedor) y confirmación de operaciones destructivas.",
+  },
+}
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 border-t py-2.5 first:border-t-0">
-      <span className="shrink-0 text-sm text-muted-foreground">{label}</span>
-      <span className="min-w-0 max-w-full truncate">{children}</span>
-    </div>
+    <label className="flex flex-wrap items-center justify-between gap-3 border-t py-2.5 first:border-t-0">
+      <span className="min-w-0">
+        <span className="block text-sm">{label}</span>
+        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+      </span>
+      <span className="flex min-w-0 items-center gap-2">{children}</span>
+    </label>
   )
 }
 
-function ShortCode({ value }: { value: string }) {
+const inputClass =
+  "w-44 rounded-md border bg-card px-2.5 py-1.5 text-sm outline-none focus:ring-1 focus:ring-ring"
+
+function ModelSelect({
+  value,
+  installed,
+  onChange,
+}: {
+  value: string
+  installed: string[]
+  onChange: (next: string) => void
+}) {
+  const known = installed.includes(value) || value === ""
   return (
-    <code className="max-w-[22rem] truncate rounded bg-muted px-1.5 py-0.5 font-mono text-xs" title={value}>
-      {value}
-    </code>
+    <span className="flex items-center gap-2">
+      <select
+        value={known ? value : "__custom"}
+        onChange={(event) => onChange(event.target.value === "__custom" ? "" : event.target.value)}
+        className="w-52 rounded-md border bg-card px-2 py-1.5 text-sm"
+        aria-label="Seleccionar modelo instalado"
+      >
+        <option value="">— sin modelo —</option>
+        {installed.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+        {!known && <option value="__custom">personalizado…</option>}
+      </select>
+      {!known && (
+        <input
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder="modelo personalizado"
+          className={inputClass}
+        />
+      )}
+    </span>
   )
 }
 
-function InstalledModelsTable({ models }: { models: InstalledModel[] }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[540px] text-sm">
-        <thead>
-          <tr className="text-left text-xs text-muted-foreground">
-            <th className="py-2 pr-4 font-medium">Modelo</th>
-            <th className="py-2 pr-4 font-medium">Parámetros</th>
-            <th className="py-2 pr-4 font-medium">Cuantización</th>
-            <th className="py-2 pr-4 font-medium">Tamaño</th>
-            <th className="py-2 font-medium">Modificado</th>
-          </tr>
-        </thead>
-        <tbody>
-          {models.map((model) => (
-            <tr key={model.name} className="border-t">
-              <td className="py-2 pr-4 font-mono text-xs">{model.name}</td>
-              <td className="py-2 pr-4 text-muted-foreground">{model.parameter_size ?? "—"}</td>
-              <td className="py-2 pr-4 text-muted-foreground">{model.quantization_level ?? "—"}</td>
-              <td className="py-2 pr-4 text-muted-foreground">
-                {model.size_mb != null ? `${model.size_mb.toLocaleString("es-ES")} MB` : "—"}
-              </td>
-              <td className="py-2 text-muted-foreground">
-                {model.modified_at
-                  ? new Date(model.modified_at).toLocaleString("es-ES", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })
-                  : "—"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-/** Configuración (Fase 1): vista real y de solo lectura de la configuración activa. */
+/** Configuración (Fase 4, §20): valores efectivos editables, validados y persistidos. */
 export function SettingsPage() {
   const status = useSystemStatus()
   const models = useSystemModels()
+  const [settings, setSettings] = useState<SettingsResponse | null>(null)
+  const [draft, setDraft] = useState<Record<string, SettingValue>>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    getSettings()
+      .then((response) => {
+        setSettings(response)
+        setDraft(response.values)
+      })
+      .catch(() => setError("No se pudo cargar la configuración desde la API."))
+  }, [])
+
+  const installedNames = useMemo(() => models.data?.installed.map((m) => m.name) ?? [], [models.data])
+
+  const setField = (key: string, value: SettingValue) => {
+    setDraft((prev) => ({ ...prev, [key]: value }))
+    setSaved(false)
+  }
+
+  const save = async () => {
+    if (!settings || busy) return
+    setBusy(true)
+    setError(null)
+    setSaved(false)
+    try {
+      const response = await putSettings(draft)
+      setSettings(response)
+      setDraft(response.values)
+      setSaved(true)
+    } catch (saveError) {
+      const message =
+        saveError instanceof Error ? saveError.message : "No se pudo guardar la configuración."
+      setError(message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const grouped = useMemo(() => {
+    const bySection: Record<SettingFieldMeta["section"], string[]> = {
+      modelos: [],
+      rag: [],
+      sistema: [],
+      privacidad: [],
+    }
+    if (!settings) return bySection
+    for (const [key, meta] of Object.entries(settings.meta)) {
+      bySection[meta.section].push(key)
+    }
+    return bySection
+  }, [settings])
+
+  const renderField = (key: string) => {
+    const meta = settings?.meta[key]
+    const value = draft[key]
+    if (!meta) return null
+    const modelKeys = ["chat_model", "advanced_chat_model", "embedding_model", "vision_model"]
+    const input =
+      meta.type === "bool" ? (
+        <input
+          type="checkbox"
+          checked={value === true}
+          onChange={(event) => setField(key, event.target.checked)}
+          className="h-4 w-4"
+          aria-label={key}
+        />
+      ) : modelKeys.includes(key) ? (
+        <ModelSelect
+          value={String(value ?? "")}
+          installed={installedNames}
+          onChange={(next) => setField(key, next === "" ? null : next)}
+        />
+      ) : meta.type === "int" || meta.type === "float" ? (
+        <input
+          type="number"
+          step={meta.type === "float" ? "0.1" : "1"}
+          value={String(value ?? "")}
+          onChange={(event) =>
+            setField(key, meta.type === "float" ? Number(event.target.value) : Number.parseInt(event.target.value, 10))
+          }
+          className={inputClass}
+          aria-label={key}
+        />
+      ) : (
+        <input
+          value={String(value ?? "")}
+          onChange={(event) => setField(key, event.target.value)}
+          className={cn(inputClass, key.includes("prefix") && "w-72 font-mono text-xs")}
+          aria-label={key}
+        />
+      )
+    return (
+      <Field
+        key={key}
+        label={key}
+        hint={meta.rebuild ? "al guardar se reconstruyen los servicios" : undefined}
+      >
+        {input}
+        {meta.rebuild && <Badge variant="muted">rebuild</Badge>}
+      </Field>
+    )
+  }
+
+  const dirty =
+    settings != null &&
+    JSON.stringify(Object.keys(settings.values).sort().map((k) => draft[k])) !==
+      JSON.stringify(Object.keys(settings.values).sort().map((k) => settings.values[k]))
 
   return (
     <div className="space-y-6 animate-fade-in">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Configuración</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Valores activos leídos directamente del backend. La edición desde la interfaz llega en la
-          Fase 4; de momento se gestionan en{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">services/api/.env</code>{" "}
-          (plantilla en <code className="font-mono text-xs">.env.example</code>).
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Configuración</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Valores efectivos (base del <code className="font-mono text-xs">.env</code> + ajustes
+            guardados). Se validan contra las mismas restricciones que el entorno y persisten tras
+            reiniciar.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {saved && (
+            <span className="flex items-center gap-1 text-sm text-success">
+              <Check className="h-4 w-4" aria-hidden /> Guardado
+            </span>
+          )}
+          {dirty && !saved && (
+            <span className="flex items-center gap-1 text-sm text-muted-foreground">
+              <TriangleAlert className="h-4 w-4" aria-hidden /> Cambios sin guardar
+            </span>
+          )}
+          <Button onClick={() => void save()} disabled={busy || !settings} size="sm">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Guardar
+          </Button>
+        </div>
       </div>
 
-      {status.isError && (
-        <Card className="border-destructive/40">
-          <CardContent className="p-6 text-sm text-muted-foreground">
-            No hay conexión con la API local, por lo que no se puede mostrar la configuración
-            activa. Arranca el backend con <code className="font-mono text-xs">npm run dev:api</code>.
-          </CardContent>
-        </Card>
+      {error && (
+        <p className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> {error}
+        </p>
       )}
 
-      {status.data && (
-        <div className="grid gap-4 lg:grid-cols-2">
+      {!settings ? (
+        <Card>
+          <CardContent className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Cargando configuración…
+          </CardContent>
+        </Card>
+      ) : (
+        <>
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Servicios locales</CardTitle>
-              <CardDescription>Todos enlazados a localhost; nada expuesto a Internet.</CardDescription>
+              <CardTitle className="text-base">{SECTION_TITLES.modelos.title}</CardTitle>
+              <CardDescription>{SECTION_TITLES.modelos.description}</CardDescription>
             </CardHeader>
             <CardContent>
-              <InfoRow label="Ollama">
-                <span className="flex items-center gap-2">
-                  <ShortCode value={status.data.ollama.url} />
+              {grouped.modelos.map(renderField)}
+              <div className="mt-3 border-t pt-3">
+                {status.data && (
+                  <>
+                    <ModelStatusRow label="Chat (generación)" model={status.data.models.chat} />
+                    <ModelStatusRow label="Chat avanzado (opcional)" model={status.data.models.advanced_chat} />
+                    <ModelStatusRow label="Embeddings (RAG)" model={status.data.models.embedding} />
+                    <ModelStatusRow label="Visión (multimodal)" model={status.data.models.vision} />
+                  </>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{SECTION_TITLES.rag.title}</CardTitle>
+              <CardDescription>{SECTION_TITLES.rag.description}</CardDescription>
+            </CardHeader>
+            <CardContent>{grouped.rag.map(renderField)}</CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{SECTION_TITLES.sistema.title}</CardTitle>
+              <CardDescription>{SECTION_TITLES.sistema.description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {grouped.sistema.map(renderField)}
+              {status.data && (
+                <p className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+                  Estado en vivo: Ollama{" "}
                   <Badge variant={status.data.ollama.reachable ? "success" : "destructive"}>
                     {status.data.ollama.reachable ? "conectado" : "sin conexión"}
-                  </Badge>
-                </span>
-              </InfoRow>
-              <InfoRow label="Qdrant">
-                <span className="flex items-center gap-2">
-                  <ShortCode value={status.data.qdrant.url} />
+                  </Badge>{" "}
+                  · Qdrant{" "}
                   <Badge variant={status.data.qdrant.reachable ? "success" : "destructive"}>
                     {status.data.qdrant.reachable ? "conectado" : "sin conexión"}
+                  </Badge>{" "}
+                  · SQLite{" "}
+                  <Badge variant={status.data.database.ok ? "success" : "destructive"}>
+                    {status.data.database.ok ? "operativa" : "con errores"}
                   </Badge>
-                </span>
-              </InfoRow>
-              <InfoRow label="Entorno">
-                <Badge variant="secondary">{status.data.environment}</Badge>
-              </InfoRow>
-              <InfoRow label="Versión de la app">
-                <span className="font-mono text-xs">{status.data.app_version}</span>
-              </InfoRow>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Almacenamiento</CardTitle>
-              <CardDescription>
-                Directorios configurables fuera del repositorio vía{" "}
-                <code className="font-mono text-xs">PKAI_DATA_DIR</code>.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <InfoRow label="Directorio de datos">
-                <ShortCode value={status.data.data_dir} />
-              </InfoRow>
-              <InfoRow label="Base de datos SQLite">
-                <ShortCode value={status.data.database.path} />
-              </InfoRow>
-              <InfoRow label="Estado de la base de datos">
-                <Badge variant={status.data.database.ok ? "success" : "destructive"}>
-                  {status.data.database.ok ? "operativa" : "con errores"}
-                </Badge>
-              </InfoRow>
-            </CardContent>
-          </Card>
-
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle className="text-base">Modelos configurados</CardTitle>
-              <CardDescription>
-                Cambiarlos no destruye nada: la colección guarda la identidad del modelo de
-                embeddings para permitir reconstrucciones (Fase 3).
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ModelStatusRow label="Chat (generación)" model={status.data.models.chat} />
-              <ModelStatusRow label="Chat avanzado (opcional)" model={status.data.models.advanced_chat} />
-              <ModelStatusRow label="Embeddings (RAG)" model={status.data.models.embedding} />
-              <ModelStatusRow label="Visión (multimodal)" model={status.data.models.vision} />
-            </CardContent>
-          </Card>
-
-          <Card className="lg:col-span-2">
-            <CardHeader>
-              <CardTitle className="text-base">Modelos instalados en Ollama</CardTitle>
-              <CardDescription>
-                Detectados mediante la API de Ollama en tiempo real; nada se asume.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {models.data?.ollama_reachable ? (
-                models.data.installed.length > 0 ? (
-                  <InstalledModelsTable models={models.data.installed} />
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    Ollama responde pero no tiene ningún modelo instalado. Descarga los modelos
-                    configurados con <code className="font-mono text-xs">ollama pull &lt;modelo&gt;</code>{" "}
-                    (guía en <code className="font-mono text-xs">docs/installation-linux.md</code>).
-                  </p>
-                )
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {models.data?.detail ?? status.data.ollama.detail ?? "Ollama no está accesible."}{" "}
-                  Arranca el servicio con <code className="font-mono text-xs">ollama serve</code> y
-                  actualiza esta página.
                 </p>
               )}
             </CardContent>
           </Card>
-        </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">{SECTION_TITLES.privacidad.title}</CardTitle>
+              <CardDescription>{SECTION_TITLES.privacidad.description}</CardDescription>
+            </CardHeader>
+            <CardContent>{grouped.privacidad.map(renderField)}</CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Modelos instalados en Ollama</CardTitle>
+              <CardDescription>Detectados en tiempo real; nada se asume.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {models.data?.ollama_reachable ? (
+                <p className="text-sm text-muted-foreground">
+                  {models.data.installed.length} modelo(s) instalado(s):{" "}
+                  {models.data.installed.map((m) => m.name).join(", ") || "ninguno"}.
+                </p>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  {models.data?.detail ?? "Ollama no está accesible."} Arranca{" "}
+                  <code className="font-mono text-xs">ollama serve</code> y actualiza.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Obsidian y almacenamiento</CardTitle>
+              <CardDescription>La bóveda y sus ajustes llegan con la Fase 5.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {status.data && (
+                <p className="text-sm text-muted-foreground">
+                  Directorio de datos:{" "}
+                  <code className="font-mono text-xs">{status.data.data_dir}</code> · Base SQLite:{" "}
+                  <code className="font-mono text-xs">{status.data.database.path}</code>
+                </p>
+              )}
+              <p className="mt-2 text-xs text-muted-foreground">
+                La búsqueda externa permanece desactivada por diseño (§10) y las operaciones
+                destructivas piden confirmación en la interfaz.
+              </p>
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <RefreshCw className="h-3 w-3" aria-hidden /> Los cambios de modelo/URL reconstruyen los
+        servicios al instante; los datos y el índice no se destruyen nunca al guardar.
+      </p>
+      {installedNames.length === 0 && status.data?.ollama.reachable && (
+        <p className="text-xs text-warning">
+          Ollama está activo pero no tiene modelos instalados: descarga{" "}
+          <code className="font-mono text-xs">embeddinggemma</code> y un modelo de chat.
+        </p>
+      )}
+      {models.data && models.data.installed.length > 0 && (
+        <p className="sr-only">
+          {models.data.installed.map((m: InstalledModel) => m.name).join(", ")}
+        </p>
       )}
     </div>
   )

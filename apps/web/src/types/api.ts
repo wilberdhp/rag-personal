@@ -65,6 +65,7 @@ export interface CountsStatus {
   documents: number
   chunks: number
   pages: number
+  indexed: number
   active_jobs: number
 }
 
@@ -121,6 +122,8 @@ export interface DocumentItem {
   file_modified_at: string | null
   processed_at: string | null
   chunks_count: number
+  embedding_model: string | null
+  indexing_config: string | null
 }
 
 export interface DocumentDetail extends DocumentItem {
@@ -307,3 +310,18 @@ export type ChatStreamEvent =
   | { type: "token"; text: string }
   | { type: "done"; message_id: string; citations: Citation[]; no_evidence: boolean }
   | { type: "error"; message: string }
+
+/* --- Configuración editable (Fase 4, §20) --- */
+
+export interface SettingFieldMeta {
+  section: "modelos" | "rag" | "sistema" | "privacidad"
+  type: "str" | "int" | "float" | "bool"
+  rebuild: boolean
+}
+
+export interface SettingsResponse {
+  values: Record<string, string | number | boolean | null>
+  meta: Record<string, SettingFieldMeta>
+}
+
+export type SettingValue = string | number | boolean | null

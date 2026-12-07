@@ -32,6 +32,9 @@ class DocumentOut(BaseModel):
     file_modified_at: datetime | None = None
     processed_at: datetime | None = None
     chunks_count: int = 0
+    # Identidad de indexación (Fase 3): modelo usado y config de la colección
+    embedding_model: str | None = None
+    indexing_config: str | None = None
 
 
 class DocumentDetail(DocumentOut):

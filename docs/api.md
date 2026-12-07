@@ -137,11 +137,23 @@ data: {"type": "token", "text": "La velocidad media se define…"}
 data: {"type": "done", "message_id": "…", "citations": [ … ], "no_evidence": false}
 ```
 
+## Fase 4 (implementada) — Configuración
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/api/v1/settings` | Valores efectivos de todas las claves editables (base del `.env` + overrides de `user_settings`) con metadatos (sección, tipo, si reconstruye servicios). |
+| PUT | `/api/v1/settings` | Valida y aplica un parche `{ "values": {clave: valor} }`: mismas restricciones que el entorno, URLs solo locales (§19), solapamiento < tamaño de fragmento; persiste en SQLite y reconstruye los servicios RAG si cambió un modelo o URL. Claves protegidas (`data_dir`, `db_url`...) rechazadas con 400. |
+
+También: `GET /api/v1/documents/{id}` incluye ahora `embedding_model` e `indexing_config`
+(identidad de indexación, §7) y `GET /documents/{id}/chunks` acepta `limit` hasta 500 para el
+explorador. La búsqueda léxica descarta palabras vacías ES/EN y aplica fallback OR cuando la
+AND estricta no devuelve resultados (mejora de recall del RAG).
+
 ## Endpoints planificados (según especificación §16)
 
 | Dominio | Rutas | Fase |
 | --- | --- | --- |
-| Chat avanzado | respuestas en Markdown enriquecido, selector de modelo desde la UI | 4 |
+| Chat avanzado | render matemático completo (KaTeX) y regeneración sin duplicar el turno del usuario | 7 |
 | Obsidian | `GET /obsidian/status`, `POST /obsidian/configure`, `POST /obsidian/sync`, `GET/POST /obsidian/notes`, `GET /obsidian/notes/{id}` | 5 |
 | Estudio | `GET/POST /study/subjects`, `GET/POST /study/flashcards`, `POST /study/reviews`, `POST /study/quizzes`, `GET /study/progress` | 7 |
 | Sistema | `GET/PUT /settings` (configuración editable desde la UI) | 4 |
