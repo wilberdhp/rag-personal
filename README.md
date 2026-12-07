@@ -5,7 +5,7 @@ construye una biblioteca consultable con RAG (Ollama + Qdrant), integra tu bóve
 convierte tu material de estudio en flashcards, evaluaciones y rutas de aprendizaje. Todo se ejecuta
 en tu ordenador, sin servicios de IA en la nube.
 
-> **Estado: Fase 2 completada y verificada** (infraestructura + biblioteca documental).
+> **Estado: Fase 3 completada y verificada** (infraestructura + biblioteca documental + motor RAG).
 > El plan completo tiene 9 fases; ver [Fases de implementación](#fases-de-implementación).
 
 ---
@@ -52,10 +52,39 @@ en tu ordenador, sin servicios de IA en la nube.
 - **Interfaz de Biblioteca funcional**: zona de arrastrar y soltar, tabla con filtros (estado,
   formato, búsqueda), detalle expandible con metadatos y fragmentos, reprocesado, eliminación
   (el original se conserva por defecto) y panel de la cola con reintentos.
-- **Migraciones Alembic** (0001: `documents`, `chunks`, `ingestion_jobs`) aplicadas al arrancar.
+- **Migraciones Alembic** (0001: `documents`, `chunks`, `ingestion_jobs`; 0002: FTS5,
+  conversaciones e historial) aplicadas al arrancar.
 - **Pruebas**: 48 pruebas de backend — incluye los seis escenarios de aceptación de importación
   (PDF válido, Markdown, duplicados, documento dañado, recuperación tras interrupción y
   reprocesado de documento modificado).
+
+### Fase 3 — Motor RAG
+
+- **EmbeddingGemma vía Ollama**: lotes configurables (`PKAI_EMBED_BATCH_SIZE`), prefijo de
+  instrucción para consultas (`PKAI_EMBED_QUERY_PREFIX`), validación de dimensiones y caché para
+  evitar cálculos duplicados. El modelo exigido se comprueba contra los instalados (§4).
+- **Indexación en Qdrant** integrada al pipeline: colección `knowledge_chunks` con identidad del
+  modelo (tamaño de vector validado — un cambio de modelo nunca destruye el índice por sí solo),
+  payload completo (documento, chunk, título, capítulo, sección, páginas, categoría, tipo, ruta,
+  fecha), puntos por UUID de chunk y borrado por documento antes de reinsertar (cero duplicados).
+  Sin Ollama/Qdrant el documento queda `processed` con la indexación como pendiente explicada.
+- **Búsqueda semántica + léxica + híbrida**: SQLite FTS5 con triggers (índice siempre sincronizado
+  con inserciones/actualizaciones/borrados de fragmentos) y BM25; Qdrant con filtros por payload;
+  fusión **Reciprocal Rank Fusion** configurable (`PKAI_RRF_K`), eliminación de resultados
+  redundantes (solapamiento del chunking) y validación de todo resultado contra SQLite (fuente de
+  verdad) para excluir puntos huérfanos.
+- **Contexto numerado y generación con Gemma**: bloque de contexto `[1]..[n]` con metadatos reales,
+  límite configurable (`PKAI_CONTEXT_MAX_CHARS`), instrucciones anti-alucinación y dos modos
+  (§10): **Biblioteca** (solo fuentes; sin evidencia responde de forma determinista sin llamar al
+  modelo) y **Aprendizaje** (tutor que marca qué es explicación propia).
+- **Streaming SSE** en `POST /chat` (meta → context → token* → done/error) con **citas
+  verificables** generadas desde los metadatos recuperados y **conversaciones persistidas**
+  (`GET /conversations`, detalle, borrado) que sobreviven a los reinicios.
+- **Interfaz**: Chat funcional (streaming, citas, modos, historial) y **Búsqueda global** con
+  filtros, scores, avisos honestos e historial; estado `indexed` visible en la Biblioteca.
+- **Pruebas**: 38 nuevas (total **86**) cubriendo los criterios RAG de §22: embeddings, indexación,
+  recuperación, filtros por asignatura, híbrida, citas, respuesta sin evidencia, borrado de
+  fragmentos del índice al eliminar un documento y persistencia de conversaciones.
 
 ## Arquitectura (resumen)
 
@@ -165,7 +194,7 @@ Toda la configuración vive en variables con prefijo `PKAI_` (copia
 ## Pruebas
 
 ```bash
-npm run test:api        # 48 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola
+npm run test:api        # 86 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación
 ```
 
 Las interacciones con Ollama/Qdrant se simulan con `httpx.MockTransport`; los escenarios de
@@ -180,8 +209,8 @@ La estrategia de pruebas por fase (RAG, Obsidian, estudio, persistencia) está d
 | --- | --- | --- |
 | 1 — Infraestructura | Monorepo, FastAPI, SQLite, Qdrant (Docker), Ollama, health checks, UI base | ✅ **Entregada y verificada** |
 | 2 — Biblioteca documental | Importación PDF/Markdown, extracción (Docling/PyMuPDF), chunking estructural, cola persistente, duplicados | ✅ **Entregada y verificada** |
-| 3 — Motor RAG | EmbeddingGemma, colección `knowledge_chunks`, búsqueda híbrida + RRF, citas verificables | ⏳ Siguiente |
-| 4 — Interfaz principal | Chat con dos modos, gestión documental, explorador, configuración editable | ⏳ |
+| 3 — Motor RAG | EmbeddingGemma, colección `knowledge_chunks`, búsqueda híbrida + RRF, citas verificables | ✅ **Entregada y verificada** |
+| 4 — Interfaz principal | Pulido de chat/explorador, configuración editable, gestión documental avanzada | ⏳ Siguiente |
 | 5 — Obsidian | Bóveda, sincronización incremental, borradores de IA, `obsidian://open` | ⏳ |
 | 6 — Multimodal | OCR, imágenes, visión con Ollama, referencias visuales | ⏳ |
 | 7 — Estudio | Tutor, resúmenes, flashcards (FSRS), evaluaciones, rutas, estadísticas reales | ⏳ |

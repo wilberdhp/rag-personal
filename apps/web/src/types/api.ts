@@ -99,7 +99,7 @@ export interface SystemModelsResponse {
 
 /* --- Biblioteca documental (Fase 2) --- */
 
-export type DocumentStatus = "pending" | "processing" | "processed" | "error"
+export type DocumentStatus = "pending" | "processing" | "processed" | "indexed" | "error"
 export type JobStatus = "queued" | "running" | "completed" | "error" | "cancelled"
 export type DocumentFormat = "pdf" | "markdown"
 
@@ -190,3 +190,120 @@ export interface DeleteResult {
   file_deleted: boolean
   message: string
 }
+
+/* --- Motor RAG (Fase 3) --- */
+
+export interface SearchHitItem {
+  chunk_id: string
+  document_id: string
+  document_title: string
+  content: string
+  chapter: string | null
+  section: string | null
+  page_start: number | null
+  page_end: number | null
+  content_type: "text" | "table" | "code"
+  subject: string | null
+  format: "pdf" | "markdown" | null
+  file_path: string | null
+  score: number
+  score_semantic: number | null
+  score_lexical: number | null
+  sources: string[]
+}
+
+export interface SearchRequestBody {
+  query: string
+  subject?: string
+  document_id?: string
+  format?: "pdf" | "markdown"
+  content_type?: "text" | "table" | "code"
+  top_k?: number
+}
+
+export interface SearchResponse {
+  query: string
+  mode_used: "hybrid" | "semantic" | "lexical" | "none"
+  total: number
+  took_ms: number
+  warnings: string[]
+  items: SearchHitItem[]
+}
+
+export interface SearchHistoryItem {
+  id: number
+  query: string
+  mode_used: string | null
+  filters: string | null
+  results_count: number
+  created_at: string
+}
+
+export interface Citation {
+  number: number
+  chunk_id: string
+  document_id: string
+  document_title: string
+  chapter: string | null
+  section: string | null
+  page_start: number | null
+  page_end: number | null
+  content_type: "text" | "table" | "code"
+  subject: string | null
+  format: "pdf" | "markdown" | null
+  score?: number
+}
+
+export type ChatMode = "biblioteca" | "aprendizaje"
+
+export interface ChatRequestBody {
+  message: string
+  conversation_id?: string | null
+  mode: ChatMode
+  subject?: string
+  document_ids?: string[]
+  top_k?: number
+}
+
+export interface ChatMessageItem {
+  id: string
+  role: "user" | "assistant"
+  content: string
+  mode: string | null
+  citations: Citation[]
+  model: string | null
+  created_at: string
+}
+
+export interface ConversationItem {
+  id: string
+  title: string
+  mode: string
+  created_at: string
+  updated_at: string
+  message_count: number
+}
+
+export interface ConversationDetail {
+  conversation: ConversationItem
+  messages: ChatMessageItem[]
+}
+
+export type ChatStreamEvent =
+  | {
+      type: "meta"
+      conversation_id: string
+      user_message_id: string
+      mode: ChatMode
+      model: string
+    }
+  | {
+      type: "context"
+      sources: Citation[]
+      search_mode: string
+      warnings: string[]
+      stats: { chars: number; tokens_estimated: number }
+    }
+  | { type: "token"; text: string }
+  | { type: "done"; message_id: string; citations: Citation[]; no_evidence: boolean }
+  | { type: "error"; message: string }

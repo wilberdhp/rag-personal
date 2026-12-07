@@ -114,6 +114,14 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
 - **Ollama** y **Qdrant** en verde si ambos servicios están arrancados; si no, en rojo con el
   comando de arranque sugerido — eso es el comportamiento de degradación previsto.
 - **Configuración** muestra tus valores reales y la tabla de modelos instalados.
+- **Búsqueda global**: busca términos de tus documentos; con Ollama caído muestra el aviso honesto
+  y sigue por la vía léxica (BM25).
+- **Chat (RAG)**: pregunta en modo Biblioteca sobre un documento indexado; verá «Fuentes
+  recuperadas: n», la respuesta en streaming con citas [1] [2]… y, sin evidencia, el mensaje
+  explícito de que no encontró fuentes (sin llamar al modelo).
+- Los modelos necesarios para el RAG completo: `ollama pull embeddinggemma` y tu modelo de chat
+  (p. ej. `gemma4:12b`); sin ellos, la indexación queda «pendiente» y el chat informa del modelo
+  que falta.
 - **Biblioteca**: arrastra un PDF o un `.md`; en unos segundos pasa a *Procesado* y al expandirlo
   se ven sus fragmentos con capítulo/páginas. Subir el mismo archivo dos veces muestra el aviso
   de duplicado (SHA-256).

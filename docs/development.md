@@ -65,7 +65,9 @@ cd services/api
 Reglas: ninguna tabla de dominio con `create_all`; una revisión por cambio de esquema; `env.py`
 usa `render_as_batch=True` (ALTER compatibles con SQLite); las migraciones nunca borran datos del
 usuario sin confirmación explícita. Histórico actual: `0001_documents` (documents, chunks,
-ingestion_jobs).
+ingestion_jobs) y `0002_rag_search` (conversations, messages, search_history e índice
+FTS5 `chunks_fts` con triggers). Nota: al cambiar el modelo de embeddings, la colección
+`knowledge_chunks` valida dimensiones y exige reconstrucción explícita (nunca se destruye sola).
 
 ## 5. Cambiar o añadir modelos de IA
 

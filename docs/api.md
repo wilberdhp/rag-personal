@@ -95,12 +95,53 @@ Respuesta de importación (201):
 Además, `GET /api/v1/system/status` incluye ahora `counts` con los contadores reales de la
 biblioteca: `{ "documents": n, "chunks": n, "pages": n, "active_jobs": n }`.
 
+## Fase 3 (implementada) — Motor RAG
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| POST | `/api/v1/search` | Búsqueda híbrida (semántica Qdrant + léxica FTS5/BM25) fusionada por RRF. Filtros: `subject`, `document_id`, `format`, `content_type`, `top_k`. Devuelve fragmentos con metadatos de cita, `mode_used`, `warnings` (degradación honesta) y `took_ms`. Registra el historial. |
+| GET | `/api/v1/search/history` | Últimas búsquedas registradas (límite configurable). |
+| POST | `/api/v1/chat` | Chat RAG con **streaming SSE**: eventos `meta` (conversación/modelo), `context` (fuentes recuperadas con metadatos), `token` (texto incremental), `done` (citas finales, `no_evidence`) y `error` (mensajes comprensibles). Modos `biblioteca` (solo fuentes; sin evidencia responde sin llamar al modelo) y `aprendizaje` (tutor que marca sus explicaciones). Cita por cuerpo: `message`, `conversation_id`, `mode`, `subject`, `document_ids`, `top_k`. |
+| GET | `/api/v1/conversations` | Lista conversaciones con nº de mensajes (persisten en SQLite). |
+| GET | `/api/v1/conversations/{id}` | Conversación completa con mensajes y citas. |
+| DELETE | `/api/v1/conversations/{id}` | Elimina la conversación y sus mensajes (cascada). |
+
+Comportamiento clave (§9): las citas se generan a partir de los metadatos recuperados (nunca
+inventadas por el modelo); todo resultado de Qdrant se valida contra SQLite para excluir puntos
+huérfanos; sin Ollama/Qdrant la búsqueda sigue por la vía disponible con `warnings` explicativos.
+
+### Ejemplos (Fase 3)
+
+```bash
+# Búsqueda híbrida con filtro por categoría
+curl -X POST http://127.0.0.1:8000/api/v1/search \
+  -H "Content-Type: application/json" \
+  -d '{"query": "velocidad media", "subject": "Física"}' | jq '.items[0]'
+
+# Chat en streaming (SSE): los eventos llegan línea a línea
+curl -N -X POST http://127.0.0.1:8000/api/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "¿Cómo se define la velocidad media?", "mode": "biblioteca"}'
+
+# Conversaciones persistidas
+curl http://127.0.0.1:8000/api/v1/conversations | jq '.[0].title'
+curl http://127.0.0.1:8000/api/v1/conversations/{id} | jq '.messages[].citations'
+```
+
+Ejemplo de eventos SSE de `/chat`:
+
+```
+data: {"type": "meta", "conversation_id": "…", "mode": "biblioteca", "model": "gemma4:12b"}
+data: {"type": "context", "sources": [{"number": 1, "document_title": "Cinemática", "page_start": 2, …}], "search_mode": "hybrid"}
+data: {"type": "token", "text": "La velocidad media se define…"}
+data: {"type": "done", "message_id": "…", "citations": [ … ], "no_evidence": false}
+```
+
 ## Endpoints planificados (según especificación §16)
 
 | Dominio | Rutas | Fase |
 | --- | --- | --- |
-| Búsqueda | `POST /search`, `GET /search/history` | 3 |
-| Chat | `POST /chat`, `GET /conversations`, `GET/DELETE /conversations/{id}` | 4 |
+| Chat avanzado | respuestas en Markdown enriquecido, selector de modelo desde la UI | 4 |
 | Obsidian | `GET /obsidian/status`, `POST /obsidian/configure`, `POST /obsidian/sync`, `GET/POST /obsidian/notes`, `GET /obsidian/notes/{id}` | 5 |
 | Estudio | `GET/POST /study/subjects`, `GET/POST /study/flashcards`, `POST /study/reviews`, `POST /study/quizzes`, `GET /study/progress` | 7 |
 | Sistema | `GET/PUT /settings` (configuración editable desde la UI) | 4 |

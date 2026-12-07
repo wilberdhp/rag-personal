@@ -2,13 +2,25 @@
 
 Fase 1: sin tablas de dominio.
 Fase 2: Document, Chunk e IngestionJob (migración Alembic 0001).
-Fases siguientes: Conversation, Message, Subject, StudyPlan, StudyTopic,
-Flashcard, ReviewEvent, Quiz, QuizQuestion, QuizAttempt, UserSettings,
-ObsidianVault y KnowledgeConcept según especificación (sección 17).
+Fase 3: Conversation, Message, SearchHistory + índice FTS5 chunks_fts (0002).
+Fases siguientes: Subject, StudyPlan, StudyTopic, Flashcard, ReviewEvent,
+Quiz, QuizQuestion, QuizAttempt, UserSettings, ObsidianVault y
+KnowledgeConcept según especificación (sección 17).
 """
 
 from app.models.base import Base
+from app.models.conversation import Conversation, Message
 from app.models.document import Chunk, Document, utcnow
 from app.models.ingestion import IngestionJob
+from app.models.search import SearchHistory
 
-__all__ = ["Base", "Chunk", "Document", "IngestionJob", "utcnow"]
+__all__ = [
+    "Base",
+    "Chunk",
+    "Conversation",
+    "Document",
+    "IngestionJob",
+    "Message",
+    "SearchHistory",
+    "utcnow",
+]

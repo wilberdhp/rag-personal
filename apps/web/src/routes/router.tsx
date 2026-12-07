@@ -10,6 +10,7 @@ import { KnowledgePage } from "@/features/obsidian/knowledge-page"
 import { LearningPathsPage } from "@/features/learning-paths/learning-paths-page"
 import { LibraryPage } from "@/features/library/library-page"
 import { QuizzesPage } from "@/features/quizzes/quizzes-page"
+import { SearchPage } from "@/features/search/search-page"
 import { SettingsPage } from "@/features/settings/settings-page"
 import { StatsPage } from "@/features/stats/stats-page"
 import { TutorPage } from "@/features/study/tutor-page"
@@ -32,6 +33,7 @@ export const router = createBrowserRouter([
     children: [
       { path: "/", element: <DashboardPage /> },
       { path: "/chat", element: <ChatPage /> },
+      { path: "/search", element: <SearchPage /> },
       { path: "/library", element: <LibraryPage /> },
       { path: "/documents", element: <DocumentsPage /> },
       { path: "/knowledge", element: <KnowledgePage /> },

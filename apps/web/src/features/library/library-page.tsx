@@ -35,6 +35,7 @@ const DOC_STATUS: Record<DocumentStatus, { label: string; variant: "secondary" |
   pending: { label: "En cola", variant: "secondary" },
   processing: { label: "Procesando", variant: "warning" },
   processed: { label: "Procesado", variant: "success" },
+  indexed: { label: "Indexado", variant: "success" },
   error: { label: "Error", variant: "destructive" },
 }
 
@@ -411,7 +412,8 @@ export function LibraryPage() {
                 <option value="">Estado: todos</option>
                 <option value="pending">En cola</option>
                 <option value="processing">Procesando</option>
-                <option value="processed">Procesados</option>
+                <option value="processed">Procesados (sin indexar)</option>
+                <option value="indexed">Indexados (RAG listo)</option>
                 <option value="error">Con error</option>
               </select>
               <select

@@ -19,11 +19,13 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import documents, health, ingestion, system
+from app.api.routes import chat, documents, health, ingestion, search, system
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.init_db import init_database
 from app.ingestion.worker import IngestionWorker
+from app.rag.generation.chat_service import ChatService
+from app.rag.retrieval.search_service import SearchService
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +64,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = session_factory
 
+    # --- Servicios del motor RAG (Fase 3) ---
+    # Los transportes pueden sustituirse en pruebas sobrescribiendo estos
+    # atributos de app.state (contratos estables de la especificación §5).
+    search_service = SearchService(settings, session_factory)
+    app.state.search_service = search_service
+    app.state.chat_service = ChatService(settings, session_factory, search_service)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -75,6 +84,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(system.router)
     api_v1.include_router(documents.router)
     api_v1.include_router(ingestion.router)
+    api_v1.include_router(search.router)
+    api_v1.include_router(chat.router)
     app.include_router(api_v1)
 
     @app.get("/", tags=["meta"], summary="Información básica de la API")

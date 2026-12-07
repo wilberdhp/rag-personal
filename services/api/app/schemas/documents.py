@@ -77,6 +77,8 @@ class DeleteResult(BaseModel):
     document_id: str
     chunks_deleted: int
     file_deleted: bool
+    index_cleared: bool = True
+    index_note: str | None = None
     message: str
 
 

@@ -10,6 +10,7 @@ import {
   MessagesSquare,
   NotebookPen,
   Route,
+  Search,
   Settings,
   Waypoints,
 } from "lucide-react"
@@ -42,6 +43,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Conocimiento",
     items: [
       { to: "/chat", label: "Chat con mi conocimiento", icon: MessagesSquare },
+      { to: "/search", label: "Búsqueda global", icon: Search },
       { to: "/library", label: "Biblioteca", icon: Library },
       { to: "/documents", label: "Explorador de documentos", icon: FileText },
       { to: "/knowledge", label: "Wiki y conocimientos", icon: NotebookPen },

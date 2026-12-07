@@ -110,3 +110,83 @@ export const api = {
     cancel: (jobId: string) => request<JobItem>(`/ingestion/jobs/${jobId}/cancel`, { method: "POST" }),
   },
 }
+
+/* --- Motor RAG (Fase 3) --- */
+
+import type {
+  ChatRequestBody,
+  ChatStreamEvent,
+  ConversationDetail,
+  ConversationItem,
+  SearchHistoryItem,
+  SearchRequestBody,
+  SearchResponse,
+} from "@/types/api"
+
+/** Envía la petición de búsqueda híbrida a la API. */
+export async function runSearch(body: SearchRequestBody): Promise<SearchResponse> {
+  return request<SearchResponse>("/search", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function searchHistory(limit = 10): Promise<SearchHistoryItem[]> {
+  return request<SearchHistoryItem[]>(`/search/history?limit=${limit}`)
+}
+
+export async function listConversations(limit = 30): Promise<ConversationItem[]> {
+  return request<ConversationItem[]>(`/conversations?limit=${limit}`)
+}
+
+export async function getConversation(id: string): Promise<ConversationDetail> {
+  return request<ConversationDetail>(`/conversations/${id}`)
+}
+
+export async function deleteConversation(id: string): Promise<{ deleted: boolean }> {
+  return request<{ deleted: boolean }>(`/conversations/${id}`, { method: "DELETE" })
+}
+
+/**
+ * Chat en streaming: consume el SSE de POST /chat y reparte los eventos
+ * (meta → context → token* → done | error) al callback proporcionado.
+ */
+export async function chatStream(
+  body: ChatRequestBody,
+  onEvent: (event: ChatStreamEvent) => void
+): Promise<void> {
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, `No se pudo conectar con la API local (${API_URL}). ¿Está arrancada?`)
+  }
+  if (!res.ok || !res.body) {
+    throw new ApiError(res.status, `La API respondió ${res.status} al iniciar el chat.`)
+  }
+
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const parts = buffer.split("\n\n")
+    buffer = parts.pop() ?? ""
+    for (const part of parts) {
+      const line = part.trim()
+      if (!line.startsWith("data: ")) continue
+      try {
+        onEvent(JSON.parse(line.slice(6)) as ChatStreamEvent)
+      } catch {
+        // evento JSON corrupto: se ignora (no rompe el stream)
+      }
+    }
+  }
+}

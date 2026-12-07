@@ -60,7 +60,31 @@ class Settings(BaseSettings):
     retrieval_top_k: int = Field(default=6, ge=1, le=50)
     similarity_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
     hybrid_search: bool = True
-    hybrid_alpha: float = Field(default=0.6, ge=0.0, le=1.0)
+    hybrid_alpha: float = Field(default=0.6, ge=0.0, le=1.0)  # reservado para fusión ponderada
+    rrf_k: int = Field(default=60, ge=1, le=1000)
+    # Colección principal de Qdrant (sección 9 de la especificación)
+    qdrant_collection: str = "knowledge_chunks"
+    # Tamaño de lote para calcular embeddings (limita RAM en documentos grandes)
+    embed_batch_size: int = Field(default=16, ge=1, le=256)
+    # Prefijo de instrucción para las consultas de embeddings (p. ej. embeddinggemma
+    # recomienda "task: search result | query: "). Vacío = sin prefijo.
+    embed_query_prefix: str = ""
+    # Límite de caracteres del contexto construido para el modelo (§9: respeta
+    # el límite configurado del modelo; num_ctx viene en chat_num_ctx)
+    context_max_chars: int = Field(default=6000, ge=500, le=100_000)
+    # Eliminación de resultados redundantes (solapamiento entre fragmentos)
+    search_dedup: bool = True
+    # Tamaño del historial de búsquedas guardado
+    search_history_limit: int = Field(default=100, ge=1, le=1000)
+
+    # --- Generación con Ollama (Fase 3) ---
+    chat_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
+    chat_num_ctx: int = Field(default=8192, ge=512, le=131_072)
+    chat_timeout_seconds: float = Field(default=120.0, gt=0, le=600)
+    # Timeout para calcular embeddings (CPU local puede tardar en lotes grandes)
+    embed_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    # Indexar automáticamente tras procesar cada documento (Fase 3)
+    index_on_ingest: bool = True
 
     # --- Ingesta documental (Fase 2) ---
     # Workers concurrentes de procesamiento; limitar para no saturar la RAM.

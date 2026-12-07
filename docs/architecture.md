@@ -52,7 +52,7 @@ Principios aplicados: local-first, modularidad (cada pieza sustituible), indepen
 (nombres por configuración), trazabilidad (citas desde metadatos) y persistencia (SQLite + Qdrant +
 archivos originales intactos).
 
-## 2. Pipeline RAG (planificado, Fase 3)
+## 2. Pipeline RAG (Fase 3 — implementado)
 
 ```mermaid
 flowchart TD

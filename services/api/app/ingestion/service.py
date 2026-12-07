@@ -26,6 +26,7 @@ from app.ingestion.extractors import PdfExtractionError, get_pdf_extractor
 from app.ingestion.parsers.markdown_parser import MarkdownParser
 from app.ingestion.structures import ParsedDocument
 from app.models import Chunk, Document, IngestionJob, utcnow
+from app.rag.indexing import index_document, remove_document_points
 
 # Formatos de la Fase 2 (PDF y Markdown); otros formatos llegarán con
 # adaptadores independientes en fases siguientes (sección 7).
@@ -248,6 +249,16 @@ def process_job(session: Session, settings: Settings, job_id: str) -> None:
         notes += [f"{len(drafts)} fragmentos", f"extractor: {parsed.extractor or 'desconocido'}"]
         if document.format == "pdf" and not drafts:
             notes.append("sin texto extraíble (posible PDF escaneado; OCR llega en la Fase 6)")
+
+        # Fase 3: indexación (embeddings + Qdrant) tras verificar extracción y
+        # fragmentación. Si Ollama/Qdrant no están disponibles, el documento
+        # queda "processed" y el trabajo registra la indexación como pendiente.
+        if settings.index_on_ingest:
+            indexed, index_note = index_document(session, settings, document)
+            notes.append(index_note)
+            if not indexed and drafts:
+                notes.append("puedes indexarlo después con «Reprocesar»")
+
         job.detail = "; ".join(notes)
         job.status = "completed"
         job.finished_at = utcnow()
@@ -352,6 +363,9 @@ def delete_document(
         select(func.count()).select_from(Chunk).where(Chunk.document_id == document.id)
     ).scalar_one()
 
+    # Fase 3 (criterio §22): elimina también los puntos del índice vectorial
+    index_cleared, index_note = remove_document_points(settings, document_id)
+
     file_deleted = False
     if purge_file:
         doc_dir = (settings.data_dir / document.original_path).resolve().parent
@@ -366,6 +380,8 @@ def delete_document(
         "document_id": document_id,
         "chunks_deleted": int(chunks_deleted),
         "file_deleted": file_deleted,
+        "index_cleared": index_cleared,
+        "index_note": index_note,
     }
 
 
@@ -377,7 +393,7 @@ def library_counts(session: Session) -> dict[str, int]:
     chunks = session.execute(select(func.count()).select_from(Chunk)).scalar_one()
     pages = session.execute(
         select(func.coalesce(func.sum(Document.page_count), 0)).where(
-            Document.status == "processed"
+            Document.status.in_(("processed", "indexed"))
         )
     ).scalar_one()
     active_jobs = session.execute(
