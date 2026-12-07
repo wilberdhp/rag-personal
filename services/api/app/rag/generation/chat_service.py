@@ -40,6 +40,7 @@ from app.rag.embeddings.service import EmbeddingError
 from app.rag.qdrant_service import QdrantError
 from app.rag.ranking.fusion import SearchHit
 from app.rag.retrieval.search_service import SearchService
+from app.study.service import tutor_system_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -119,6 +120,9 @@ class ChatTurn:
     subject: str | None = None
     document_ids: list[str] = field(default_factory=list)
     top_k: int | None = None
+    # Fase 7 (§13.B): modalidad de tutoría y nivel del usuario
+    tutor_mode: str = "simple"
+    knowledge_level: str = "beginner"
 
 
 class ChatService:
@@ -303,7 +307,9 @@ class ChatService:
             history = self._history(session, conversation_id, exclude_id=user_message_id)
 
         system_prompt = (
-            SYSTEM_PROMPT_LIBRARY if mode == "biblioteca" else SYSTEM_PROMPT_LEARNING
+            SYSTEM_PROMPT_LIBRARY
+            if mode == "biblioteca"
+            else tutor_system_prompt(turn.tutor_mode, turn.knowledge_level)
         )
         if mode == "biblioteca":
             user_content = (

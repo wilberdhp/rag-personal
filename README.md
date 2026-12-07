@@ -5,7 +5,7 @@ construye una biblioteca consultable con RAG (Ollama + Qdrant), integra tu bóve
 convierte tu material de estudio en flashcards, evaluaciones y rutas de aprendizaje. Todo se ejecuta
 en tu ordenador, sin servicios de IA en la nube.
 
-> **Estado: Fase 6 completada y verificada** (Fases 1-5 + multimodal: OCR, imágenes de PDF, visión y compatibilidad real).
+> **Estado: Fase 7 completada y verificada** (Fases 1-6 + plataforma de estudio: tutor, resúmenes, flashcards SM-2, evaluaciones y rutas).
 > El plan completo tiene 9 fases; ver [Fases de implementación](#fases-de-implementación).
 
 ---
@@ -177,6 +177,40 @@ en tu ordenador, sin servicios de IA en la nube.
   con página/coordenadas/límites/iconos, pipeline de imágenes subidas y reprocesado, servicio de
   visión con Ollama simulado y errores honestos, probe §12 y API de imágenes.
 
+
+### Fase 7 — Plataforma personal de estudio
+
+Módulos didácticos sobre la biblioteca (sección 13 de la especificación), con los 8 modelos de
+dominio de la sección 17 (migración 0006):
+
+- **A. Biblioteca de estudio**: en el explorador, panel «Estudio» por documento — temas con
+  estado (pendiente → en curso → completado), notas personales y resúmenes con referencias.
+- **B. Tutor personal**: chat en modo «aprendizaje» con 7 modalidades (sencilla, técnica, paso a
+  paso, socrático, resolución de problemas, preparación de exámenes y repaso) y nivel de
+  conocimiento declarado por el usuario; usa la biblioteca cuando aporta y distingue las fuentes
+  citadas [n] de la explicación generada.
+- **C. Generador de resúmenes**: 8 tipos (general, capítulo, sección, esquema, conceptos clave,
+  glosario, comparaciones y guía de estudio) generados SOLO desde los fragmentos reales del
+  documento; cada resumen conserva sus referencias (fragmentos y páginas de origen).
+- **D. Flashcards con SM-2**: repetición espaciada con el algoritmo validado SuperMemo-2 (ease
+  factor, intervalos 1 → 6 → ×EF, piso 1.3; notas Otra vez/Duro/Bien/Fácil). Creación manual o
+  generación por IA con fuente real (documento y páginas); historial completo de repases en
+  `review_events` y cola por vencimiento.
+- **E. Evaluaciones**: 5 tipos de pregunta (selección múltiple, verdadero/falso, respuesta corta,
+  desarrollo y completar espacios). Corrección determinista y normalizada; los ensayos NO se
+  autocalifican (quedan como revisión manual — la app no simula un corrector). Al entregar:
+  calificación, aciertos, explicación de errores, fuentes del contenido y temas a reforzar.
+- **F. Rutas de aprendizaje**: planes con objetivo, conocimientos previos, recursos de la
+  biblioteca, temas ordenados y progreso real (porcentaje sobre estados); creación manual o
+  generación por IA.
+- **G. Historial de aprendizaje**: estadísticas calculadas exclusivamente de la actividad
+  registrada (repases, intentos, temas, rutas, errores frecuentes por tema). Sin indicadores
+  artificiales: si no hay actividad, la pantalla lo dice.
+- **Pruebas**: 23 nuevas (total **167**): SM-2 (escalera de intervalos, lapsos, piso de EF),
+  corrección por tipo con normalización, generación honesta con LLM simulado, ciclo completo de
+  evaluaciones (respuestas nunca expuestas, 409 en doble entrega), rutas con progreso y
+  estadísticas solo reales.
+
 ## Arquitectura (resumen)
 
 ```
@@ -285,7 +319,7 @@ Toda la configuración vive en variables con prefijo `PKAI_` (copia
 ## Pruebas
 
 ```bash
-npm run test:api        # 144 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian, multimodal
+npm run test:api        # 167 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian, multimodal, estudio
 ```
 
 Las interacciones con Ollama/Qdrant se simulan con `httpx.MockTransport`; los escenarios de

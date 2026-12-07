@@ -76,6 +76,8 @@ async def chat(request: Request, body: ChatRequest) -> StreamingResponse:
                     subject=body.subject,
                     document_ids=body.document_ids,
                     top_k=body.top_k,
+                    tutor_mode=body.tutor_mode,
+                    knowledge_level=body.knowledge_level,
                 )
             ):
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"

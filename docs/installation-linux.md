@@ -127,6 +127,10 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
 - **Wiki y conocimientos** (Fase 5): conecta tu bóveda Obsidian (ruta existente), pulsa
   «Sincronizar ahora» y revisa las notas sincronizadas; crea un borrador desde el chat con
   «Borrador en Obsidian» y comprueba el archivo en `04-Notas-IA/` de tu bóveda.
+- **Plataforma de estudio** (Fase 7): marca temas como completados en el explorador, crea
+  flashcards y repásalas con Otra vez/Duro/Bien/Fácil (SM-2), genera una evaluación desde un
+  documento o pide al tutor una explicación paso a paso. La generación con IA requiere Ollama
+  con el modelo de chat instalado; el repaso, los temas y las rutas manuales funcionan sin él.
 - **Multimodal** (Fase 6): sube imágenes o PDFs escaneados y revisa la galería del
   explorador (OCR, página y coordenadas). Requisitos locales: `tesseract` instalado
   (`apt install tesseract-ocr tesseract-ocr-spa` para español) y, para descripciones

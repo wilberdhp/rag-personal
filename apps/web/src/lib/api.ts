@@ -50,7 +50,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T
 }
 
-function queryString(filters: Record<string, string | number | undefined>): string {
+function queryString(filters: Record<string, string | number | boolean | undefined>): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) {
     if (value !== undefined && value !== "") params.set(key, String(value))
@@ -294,4 +294,150 @@ export function imageFileUrl(imageId: string): string {
 /** URL de la miniatura JPEG generada bajo demanda. */
 export function imageThumbnailUrl(imageId: string): string {
   return `${API_URL}/images/${imageId}/thumbnail`
+}
+
+/* --- Plataforma de estudio (Fase 7, §13) --- */
+
+import type {
+  AttemptResult,
+  Flashcard,
+  GradeLabel,
+  QuestionType,
+  Quiz,
+  QuizAttemptPublic,
+  ReviewResult,
+  StudyPlan,
+  StudyStats,
+  StudySubject,
+  StudySummary,
+  StudyTopic,
+  SummaryKind,
+} from "@/types/api"
+
+export async function listSubjects(): Promise<StudySubject[]> {
+  return request<StudySubject[]>("/study/subjects")
+}
+
+export async function createSubject(name: string): Promise<StudySubject> {
+  return request<StudySubject>("/study/subjects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  })
+}
+
+export async function listTopics(filter?: { subject_id?: string; status?: string; document_id?: string }): Promise<StudyTopic[]> {
+  return request<StudyTopic[]>(`/study/topics${queryString(filter ?? {}) ? `?${queryString(filter ?? {})}` : ""}`)
+}
+
+export async function createTopic(body: { title: string; document_id?: string; subject_id?: string; notes?: string }): Promise<StudyTopic> {
+  return request<StudyTopic>("/study/topics", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function patchTopic(id: string, patch: { status?: string; notes?: string }): Promise<StudyTopic> {
+  return request<StudyTopic>(`/study/topics/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  })
+}
+
+export async function listSummaries(documentId?: string): Promise<StudySummary[]> {
+  return request<StudySummary[]>(`/study/summaries${documentId ? `?document_id=${documentId}` : ""}`)
+}
+
+export async function generateSummary(documentId: string, kind: SummaryKind, scope?: string): Promise<StudySummary> {
+  return request<StudySummary>("/study/summaries/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document_id: documentId, kind, scope }),
+  })
+}
+
+export async function listFlashcards(filter?: { subject_id?: string; document_id?: string; due?: boolean }): Promise<Flashcard[]> {
+  return request<Flashcard[]>(`/study/flashcards${queryString(filter ?? {}) ? `?${queryString(filter ?? {})}` : ""}`)
+}
+
+export async function createFlashcard(body: { question: string; answer: string; difficulty?: string; subject_id?: string }): Promise<Flashcard> {
+  return request<Flashcard>("/study/flashcards", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function generateFlashcards(documentId: string, count: number, subjectId?: string): Promise<Flashcard[]> {
+  return request<Flashcard[]>("/study/flashcards/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ document_id: documentId, count, subject_id: subjectId }),
+  })
+}
+
+export async function reviewFlashcard(id: string, grade: GradeLabel): Promise<ReviewResult> {
+  return request<ReviewResult>(`/study/flashcards/${id}/review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grade }),
+  })
+}
+
+export async function listQuizzes(subjectId?: string): Promise<Quiz[]> {
+  return request<Quiz[]>(`/study/quizzes${subjectId ? `?subject_id=${subjectId}` : ""}`)
+}
+
+export async function generateQuiz(body: { document_id: string; count: number; types?: QuestionType[]; title?: string }): Promise<Quiz> {
+  return request<Quiz>("/study/quizzes/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function startAttempt(quizId: string): Promise<QuizAttemptPublic> {
+  return request<QuizAttemptPublic>(`/study/quizzes/${quizId}/attempts`, { method: "POST" })
+}
+
+export async function submitAttempt(attemptId: string, answers: Record<string, string>): Promise<AttemptResult> {
+  return request<AttemptResult>(`/study/attempts/${attemptId}/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answers }),
+  })
+}
+
+export async function listPlans(): Promise<StudyPlan[]> {
+  return request<StudyPlan[]>("/study/plans")
+}
+
+export async function createPlan(body: { title: string; goal?: string; prerequisites?: string; topics: string[] }): Promise<StudyPlan> {
+  return request<StudyPlan>("/study/plans", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function generatePlan(goal: string): Promise<StudyPlan> {
+  return request<StudyPlan>("/study/plans/generate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ goal }),
+  })
+}
+
+export async function setPlanStatus(planId: string, status: "active" | "completed"): Promise<StudyPlan> {
+  return request<StudyPlan>(`/study/plans/${planId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status }),
+  })
+}
+
+export async function getStudyStats(): Promise<StudyStats> {
+  return request<StudyStats>("/study/stats")
 }

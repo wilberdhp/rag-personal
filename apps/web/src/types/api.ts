@@ -266,7 +266,22 @@ export interface ChatRequestBody {
   subject?: string
   document_ids?: string[]
   top_k?: number
+  /** Fase 7 (§13.B): modalidad de tutoría y nivel del usuario (modo aprendizaje). */
+  tutor_mode?: TutorMode
+  knowledge_level?: KnowledgeLevel
 }
+
+export type TutorMode =
+  | "simple"
+  | "technical"
+  | "step_by_step"
+  | "socratic"
+  | "problem_solving"
+  | "exam_prep"
+  | "review"
+
+export type KnowledgeLevel = "beginner" | "intermediate" | "advanced"
+
 
 export interface ChatMessageItem {
   id: string
@@ -428,4 +443,173 @@ export interface MultimodalProbe {
   shared_text_image_space: boolean
   fallback_strategy: string
   notes: string[]
+}
+
+/* --- Plataforma de estudio (Fase 7, §13) --- */
+
+export interface StudySubject {
+  id: string
+  name: string
+  description: string | null
+  color: string | null
+  created_at: string | null
+}
+
+export interface StudyTopic {
+  id: string
+  subject_id: string | null
+  plan_id: string | null
+  document_id: string | null
+  title: string
+  status: "pending" | "in_progress" | "completed"
+  notes: string | null
+  position: number
+  completed_at: string | null
+}
+
+export type SummaryKind =
+  | "general"
+  | "chapter"
+  | "section"
+  | "scheme"
+  | "key_concepts"
+  | "glossary"
+  | "comparison"
+  | "study_guide"
+
+export interface StudySummary {
+  id: string
+  document_id: string
+  kind: SummaryKind
+  scope: string | null
+  content: string
+  source_refs: { document_id: string; chunk_id: string; pages: number[] }[]
+  model: string | null
+  created_at: string | null
+}
+
+export interface Flashcard {
+  id: string
+  subject_id: string | null
+  document_id: string | null
+  topic_id: string | null
+  question: string
+  answer: string
+  source_refs: { document_id: string; chunk_id: string; pages: number[] }[]
+  difficulty: "easy" | "medium" | "hard"
+  source: "manual" | "ai"
+  model: string | null
+  ease_factor: number
+  interval_days: number
+  repetitions: number
+  next_review_at: string | null
+  created_at: string | null
+}
+
+export type GradeLabel = "again" | "hard" | "good" | "easy"
+
+export interface ReviewResult {
+  flashcard_id: string
+  grade_label: GradeLabel
+  grade_value: number
+  interval_days: number
+  ease_factor: number
+  repetitions: number
+  next_review_at: string
+}
+
+export type QuestionType = "multiple_choice" | "true_false" | "short_answer" | "essay" | "fill_blank"
+
+export interface QuizQuestionPublic {
+  id: string
+  type: QuestionType
+  prompt: string
+  options: string[] | null
+  position: number
+  topic: string | null
+}
+
+export interface Quiz {
+  id: string
+  subject_id: string | null
+  document_id: string | null
+  title: string
+  description: string | null
+  source: "manual" | "ai"
+  model: string | null
+  created_at: string | null
+  questions: QuizQuestionPublic[]
+  attempts_count: number
+  last_score: number | null
+}
+
+export interface QuizAttemptPublic {
+  id: string
+  quiz_id: string
+  started_at: string | null
+  finished_at: string | null
+  score: number | null
+  needs_manual_review: boolean
+}
+
+export interface QuestionResult {
+  id: string
+  type: QuestionType
+  given: string
+  correct: boolean | null
+  needs_manual_review: boolean
+  explanation: string | null
+  refs: { document_id: string; chunk_id?: string; pages?: number[] }[]
+  topic: string | null
+}
+
+export interface AttemptResult {
+  attempt_id: string
+  score: number | null
+  correct_count: number
+  total_count: number
+  needs_manual_review: boolean
+  per_question: QuestionResult[]
+  reinforcement_topics: { topic: string; errors: number }[]
+}
+
+export interface StudyPlanTopic {
+  id: string
+  title: string
+  status: "pending" | "in_progress" | "completed"
+  position: number
+  document_id: string | null
+}
+
+export interface StudyPlan {
+  id: string
+  subject_id: string | null
+  title: string
+  goal: string | null
+  prerequisites: string | null
+  resources: { document_title?: string; note?: string }[]
+  status: "active" | "completed"
+  model: string | null
+  created_at: string | null
+  topics: StudyPlanTopic[]
+  progress_percent: number
+}
+
+export interface StudyStats {
+  flashcards_total: number
+  flashcards_due: number
+  flashcards_mastered: number
+  reviews_total: number
+  reviews_last_7_days: number
+  quizzes_total: number
+  attempts_total: number
+  attempts_graded: number
+  average_score: number | null
+  attempts_needing_review: number
+  topics_total: number
+  topics_completed: number
+  plans_total: number
+  plans_completed: number
+  frequent_errors: { topic: string; errors: number }[]
+  empty: boolean
 }

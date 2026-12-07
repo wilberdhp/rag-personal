@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react"
 
 import { Link, useSearchParams } from "react-router-dom"
 
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import {
+  BookMarked,
   FileText,
   Hash,
   ImageIcon,
@@ -21,9 +22,26 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { useDocumentChunks, useDocumentDetail, useDocuments } from "@/hooks/use-library"
-import { analyzeImage, imageFileUrl, imageThumbnailUrl, listDocumentImages } from "@/lib/api"
+import {
+  analyzeImage,
+  createTopic,
+  generateSummary,
+  imageFileUrl,
+  imageThumbnailUrl,
+  listDocumentImages,
+  listSummaries,
+  listTopics,
+  patchTopic,
+} from "@/lib/api"
 import { cn } from "@/lib/utils"
-import type { ChunkItem, DocumentFormat, DocumentStatus, ImageAssetItem } from "@/types/api"
+import type {
+  ChunkItem,
+  DocumentFormat,
+  DocumentStatus,
+  ImageAssetItem,
+  StudySummary,
+  SummaryKind,
+} from "@/types/api"
 
 const STATUS_LABELS: Record<DocumentStatus, string> = {
   pending: "En cola",
@@ -49,6 +67,189 @@ function chunkLocation(chunk: ChunkItem): string {
   return [...parts, page].filter(Boolean).join(" · ")
 }
 
+const SUMMARY_KINDS: { value: SummaryKind; label: string }[] = [
+  { value: "general", label: "Resumen general" },
+  { value: "chapter", label: "Por capítulo" },
+  { value: "section", label: "Por sección" },
+  { value: "scheme", label: "Esquema" },
+  { value: "key_concepts", label: "Conceptos clave" },
+  { value: "glossary", label: "Glosario" },
+  { value: "comparison", label: "Comparaciones" },
+  { value: "study_guide", label: "Guía de estudio" },
+]
+
+function summaryPages(summary: StudySummary): string {
+  const pages = [...new Set(summary.source_refs.flatMap((ref) => ref.pages ?? []))].sort((a, b) => a - b)
+  return pages.length ? `páginas ${pages.join(", ")}` : "sin páginas registradas"
+}
+
+/** Estudio del documento (Fase 7, §13.A/§13.C): resúmenes con referencias y temas con estado. */
+function DocumentStudyPanel({ documentId }: { documentId: string }) {
+  const queryClient = useQueryClient()
+  const summaries = useQuery({
+    queryKey: ["study-summaries", documentId],
+    queryFn: () => listSummaries(documentId),
+  })
+  const topics = useQuery({
+    queryKey: ["study-topics", documentId],
+    queryFn: () => listTopics({ document_id: documentId }),
+  })
+  const [kind, setKind] = useState<SummaryKind>("general")
+  const [scope, setScope] = useState("")
+  const [generating, setGenerating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [openSummary, setOpenSummary] = useState<string | null>(null)
+  const [newTopic, setNewTopic] = useState("")
+  const [topicBusy, setTopicBusy] = useState(false)
+
+  const run = async (action: () => Promise<void>) => {
+    setError(null)
+    try {
+      await action()
+    } catch (panelError) {
+      setError(panelError instanceof Error ? panelError.message : "La operación falló.")
+    }
+  }
+
+  const generate = async () => {
+    setGenerating(true)
+    await run(async () => {
+      await generateSummary(documentId, kind, scope.trim() || undefined)
+      await queryClient.invalidateQueries({ queryKey: ["study-summaries", documentId] })
+    })
+    setGenerating(false)
+  }
+
+  const addTopic = async () => {
+    if (!newTopic.trim()) return
+    setTopicBusy(true)
+    await run(async () => {
+      await createTopic({ title: newTopic.trim(), document_id: documentId })
+      setNewTopic("")
+      await queryClient.invalidateQueries({ queryKey: ["study-topics", documentId] })
+    })
+    setTopicBusy(false)
+  }
+
+  const cycleStatus = async (topicId: string, current: string) => {
+    const next = current === "pending" ? "in_progress" : current === "in_progress" ? "completed" : "pending"
+    await run(async () => {
+      await patchTopic(topicId, { status: next })
+      await queryClient.invalidateQueries({ queryKey: ["study-topics", documentId] })
+    })
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <BookMarked className="h-4 w-4" aria-hidden /> Estudio
+        </CardTitle>
+        <CardDescription>
+          Resúmenes generados desde el contenido real (conservan las páginas de origen) y temas con
+          tu estado y notas (Fase 7).
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as SummaryKind)}
+            className="rounded-md border bg-card px-2 py-1.5 text-sm"
+            aria-label="Tipo de resumen"
+          >
+            {SUMMARY_KINDS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <input
+            value={scope}
+            onChange={(event) => setScope(event.target.value)}
+            placeholder="Capítulo o sección (opcional)"
+            className="min-w-0 flex-1 rounded-md border bg-card px-2.5 py-1.5 text-sm sm:max-w-xs"
+            aria-label="Alcance del resumen"
+          />
+          <Button size="sm" onClick={() => void generate()} disabled={generating}>
+            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <WandSparkles className="h-4 w-4" />}
+            Generar
+          </Button>
+        </div>
+        {error && <p className="text-xs text-destructive">{error}</p>}
+
+        {summaries.data && summaries.data.length > 0 && (
+          <div className="space-y-1.5">
+            {summaries.data.map((summary) => (
+              <div key={summary.id} className="rounded-md border">
+                <button
+                  type="button"
+                  onClick={() => setOpenSummary(openSummary === summary.id ? null : summary.id)}
+                  className="flex w-full flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-accent/40"
+                >
+                  <Badge variant="secondary">
+                    {SUMMARY_KINDS.find((option) => option.value === summary.kind)?.label ?? summary.kind}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">{summaryPages(summary)}</span>
+                  {summary.scope && <span className="text-xs text-muted-foreground">· {summary.scope}</span>}
+                  <span className="ml-auto text-[10px] text-muted-foreground">{summary.model ?? ""}</span>
+                </button>
+                {openSummary === summary.id && (
+                  <p className="whitespace-pre-wrap border-t bg-background/40 px-3 py-2 text-sm">
+                    {summary.content}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="border-t pt-3">
+          <p className="mb-2 text-xs font-semibold">Temas de este documento</p>
+          <div className="space-y-1.5">
+            {(topics.data ?? []).map((topic) => (
+              <div key={topic.id} className="flex flex-wrap items-center gap-2 text-sm">
+                <button
+                  type="button"
+                  onClick={() => void cycleStatus(topic.id, topic.status)}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  title="Cambiar estado: pendiente → en curso → completado"
+                >
+                  <Badge
+                    variant={
+                      topic.status === "completed" ? "success" : topic.status === "in_progress" ? "secondary" : "muted"
+                    }
+                  >
+                    {topic.status === "completed" ? "completado" : topic.status === "in_progress" ? "en curso" : "pendiente"}
+                  </Badge>
+                  <span className="min-w-0 flex-1 truncate">{topic.title}</span>
+                </button>
+              </div>
+            ))}
+            {topics.data?.length === 0 && (
+              <p className="text-xs text-muted-foreground">Sin temas todavía; añade los que quieras seguir.</p>
+            )}
+          </div>
+          <div className="mt-2 flex gap-1.5">
+            <input
+              value={newTopic}
+              onChange={(event) => setNewTopic(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void addTopic()
+              }}
+              placeholder="Nuevo tema (p. ej. «Cinemática»)"
+              className="min-w-0 flex-1 rounded-md border bg-card px-2.5 py-1.5 text-sm"
+              aria-label="Nuevo tema"
+            />
+            <Button size="sm" variant="outline" onClick={() => void addTopic()} disabled={topicBusy || !newTopic.trim()}>
+              Añadir
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
 /** Galería multimodal del documento: miniaturas, OCR y análisis con visión (Fase 6, §12). */
 function ImageGalleryPanel({ documentId }: { documentId: string }) {
   const images = useQuery({
@@ -457,6 +658,8 @@ export function DocumentsPage() {
               </Card>
 
               <ImageGalleryPanel documentId={documentId} />
+
+              <DocumentStudyPanel documentId={documentId} />
 
               <Card>
                 <CardHeader className="pb-3">

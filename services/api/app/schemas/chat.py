@@ -26,7 +26,11 @@ class CitationOut(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    """Petición de chat; ``mode`` distingue Biblioteca de Aprendizaje (§10)."""
+    """Petición de chat; ``mode`` distingue Biblioteca de Aprendizaje (§10).
+
+    En modo «aprendizaje» (tutor personal, §13.B) se pueden indicar la
+    modalidad de tutoría y el nivel de conocimiento del usuario.
+    """
 
     message: str = Field(min_length=1, max_length=8000)
     conversation_id: str | None = None
@@ -34,6 +38,11 @@ class ChatRequest(BaseModel):
     subject: str | None = None
     document_ids: list[str] = Field(default_factory=list, max_length=20)
     top_k: int | None = Field(default=None, ge=1, le=50)
+    # Fase 7 (§13.B): modalidad de tutoría y nivel declarado por el usuario
+    tutor_mode: Literal[
+        "simple", "technical", "step_by_step", "socratic", "problem_solving", "exam_prep", "review"
+    ] = "simple"
+    knowledge_level: Literal["beginner", "intermediate", "advanced"] = "beginner"
 
 
 class MessageOut(BaseModel):

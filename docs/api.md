@@ -180,6 +180,25 @@ texto se rasteriza a 200 ppp); las imágenes incrustadas se extraen con PyMuPDF 
 página y rectángulo; los límites `ocr_max_pages`, `images_max_per_document` y
 `vision_max_images_analyzed` protegen la RAM (§997) y son editables en Configuración.
 
+## Fase 7 (implementada) — Plataforma de estudio (prefijo `/api/v1/study`)
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET/POST | `/study/subjects` | Asignaturas (nombre único). |
+| GET/POST/PATCH | `/study/topics`, `/study/topics/{id}` | Temas de estudio: estado (pendiente/en curso/completado) y notas personales. |
+| GET/POST | `/study/summaries`, `/study/summaries/generate` | Resúmenes de 8 tipos generados desde los fragmentos reales; conservan referencias (fragmentos y páginas). 503 honesto si el modelo no está. |
+| GET/POST | `/study/flashcards`, `/study/flashcards/generate` | Tarjetas manuales o generadas por IA con fuente real; filtros por asignatura, documento y cola `due=true`. |
+| POST | `/study/flashcards/{id}/review` | Repaso con nota Otra vez/Duro/Bien/Fácil → SM-2 (EF, intervalo, repeticiones) + evento registrado. |
+| GET | `/study/flashcards/{id}/reviews` | Historial de repases de la tarjeta. |
+| GET/POST | `/study/quizzes`, `/study/quizzes/generate`, `/study/quizzes/{id}` | Evaluaciones; las respuestas correctas nunca se exponen al resolver. |
+| POST | `/study/quizzes/{id}/attempts`, `/study/attempts/{id}/submit` | Intento: al entregar, corrección determinista por tipo (ensayos → revisión manual), puntuación, explicaciones, fuentes y temas a reforzar; 409 en doble entrega. |
+| GET/POST/PATCH | `/study/plans`, `/study/plans/generate`, `/study/plans/{id}` | Rutas de aprendizaje con progreso real; manuales o generadas por IA. |
+| GET | `/study/stats` | Historial de aprendizaje: solo actividad registrada (§13.G); `empty=true` si no hay nada. |
+
+Además, el chat en modo «aprendizaje» acepta `tutor_mode` (simple, technical, step_by_step,
+socratic, problem_solving, exam_prep, review) y `knowledge_level` (beginner, intermediate,
+advanced) para el tutor personal (§13.B).
+
 ## Endpoints planificados (según especificación §16)
 
 | Dominio | Rutas | Fase |
