@@ -19,7 +19,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import chat, documents, health, images, ingestion, search, study, system
+from app.api.routes import chat, documents, graph, health, images, ingestion, search, study, system
 from app.api.routes import obsidian as obsidian_routes
 from app.api.routes import settings as settings_routes
 from app.core.config import Settings, get_settings
@@ -110,6 +110,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(settings_routes.router)
     api_v1.include_router(obsidian_routes.router)
     api_v1.include_router(study.router)
+    api_v1.include_router(graph.router)
     api_v1.include_router(images.router)
     api_v1.include_router(documents.router)
     api_v1.include_router(ingestion.router)

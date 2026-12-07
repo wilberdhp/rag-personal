@@ -8,8 +8,8 @@ Fase 5: ObsidianVault y ObsidianNote (integración con la bóveda, 0004).
 Fase 6: ImageAsset (activos visuales con OCR y descripción de visión, 0005).
 Fase 7: Subject, StudyPlan, StudyTopic, StudySummary, Flashcard, ReviewEvent,
 Quiz, QuizQuestion y QuizAttempt (plataforma de estudio, 0006 — §13/§17).
-Fases siguientes: KnowledgeConcept y relaciones del mapa de conocimientos
-(sección 14).
+Fase 8: KnowledgeConcept y KnowledgeRelation (mapa de conocimientos, 0007 —
+§14/§17: relaciones con origen declarado y aprobación de las sugeridas por IA).
 """
 
 from app.models.base import Base
@@ -17,6 +17,7 @@ from app.models.conversation import Conversation, Message
 from app.models.document import Chunk, Document, utcnow
 from app.models.images import ImageAsset
 from app.models.ingestion import IngestionJob
+from app.models.knowledge_graph import KnowledgeConcept, KnowledgeRelation
 from app.models.obsidian import ObsidianNote, ObsidianVault
 from app.models.search import SearchHistory
 from app.models.settings import UserSettings
@@ -40,6 +41,8 @@ __all__ = [
     "Flashcard",
     "ImageAsset",
     "IngestionJob",
+    "KnowledgeConcept",
+    "KnowledgeRelation",
     "Message",
     "ObsidianNote",
     "ObsidianVault",

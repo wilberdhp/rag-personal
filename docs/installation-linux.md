@@ -127,6 +127,10 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
 - **Wiki y conocimientos** (Fase 5): conecta tu bóveda Obsidian (ruta existente), pulsa
   «Sincronizar ahora» y revisa las notas sincronizadas; crea un borrador desde el chat con
   «Borrador en Obsidian» y comprueba el archivo en `04-Notas-IA/` de tu bóveda.
+- **Mapa de conocimientos** (Fase 8): abre «Mapa de conocimientos» para ver el grafo con el
+  origen de cada relación; crea conceptos y relaciones manuales, genera sugerencias con IA y
+  apruébalas o recházalas desde el panel. Las sugerencias se apoyan en co-ocurrencia real en
+  tus fragmentos (con evidencia), nunca solo en similitud vectorial.
 - **Plataforma de estudio** (Fase 7): marca temas como completados en el explorador, crea
   flashcards y repásalas con Otra vez/Duro/Bien/Fácil (SM-2), genera una evaluación desde un
   documento o pide al tutor una explicación paso a paso. La generación con IA requiere Ollama

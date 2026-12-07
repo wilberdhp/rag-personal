@@ -148,7 +148,7 @@ erDiagram
 También forman parte del esquema (Fase 2+): `Conversation`, `Message`, `IngestionJob`,
 `SearchHistory` (Fase 3, migración 0002), `UserSettings` (Fase 4, 0003 — sobrescrituras que
 `RuntimeConfig` aplica sobre el `.env`) y `ObsidianVault` + `ObsidianNote` (Fase 5, 0004 —
-bóveda configurada y metadatos de notas con enlaces internos) e `ImageAsset` (Fase 6, 0005 — activos visuales con OCR, descripción de visión, página y coordenadas) y el dominio de estudio (Fase 7, 0006 — Subject, StudyPlan, StudyTopic, StudySummary, Flashcard, ReviewEvent, Quiz, QuizQuestion, QuizAttempt: la plataforma didáctica con SM-2 y estadísticas reales); quedan para las fases
+bóveda configurada y metadatos de notas con enlaces internos) e `ImageAsset` (Fase 6, 0005 — activos visuales con OCR, descripción de visión, página y coordenadas) y el dominio de estudio (Fase 7, 0006 — …plataforma didáctica con SM-2 y estadísticas reales) y el mapa de conocimientos (Fase 8, 0007 — KnowledgeConcept, KnowledgeRelation: grafo con origen declarado y aprobación de sugerencias IA); quedan para las fases
 siguientes `Subject`, `StudyPlan`, `StudyTopic`, `ReviewEvent`, `Quiz`, `QuizQuestion`,
 `QuizAttempt` y `KnowledgeConcept` — según la especificación (sección 17).
 

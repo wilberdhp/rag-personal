@@ -441,3 +441,68 @@ export async function setPlanStatus(planId: string, status: "active" | "complete
 export async function getStudyStats(): Promise<StudyStats> {
   return request<StudyStats>("/study/stats")
 }
+
+/* --- Mapa de conocimientos (Fase 8, §14) --- */
+
+import type {
+  GraphConcept,
+  GraphRelationOut,
+  KnowledgeGraph,
+  GraphNodeType,
+  GraphRelationType,
+} from "@/types/api"
+
+export async function getKnowledgeGraph(params?: { include_pending?: boolean; origins?: string }): Promise<KnowledgeGraph> {
+  const query = new URLSearchParams()
+  if (params?.include_pending) query.set("include_pending", "true")
+  if (params?.origins) query.set("origins", params.origins)
+  const suffix = query.toString() ? `?${query.toString()}` : ""
+  return request<KnowledgeGraph>(`/graph${suffix}`)
+}
+
+export async function listGraphConcepts(): Promise<GraphConcept[]> {
+  return request<GraphConcept[]>("/graph/concepts")
+}
+
+export async function createGraphConcept(body: { name: string; summary?: string; aliases?: string[] }): Promise<GraphConcept> {
+  return request<GraphConcept>("/graph/concepts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function deleteGraphConcept(id: string): Promise<{ deleted: boolean; relations_removed: number }> {
+  return request(`/graph/concepts/${id}`, { method: "DELETE" })
+}
+
+export async function createGraphRelation(body: {
+  source_type: GraphNodeType
+  source_id: string
+  target_type: GraphNodeType
+  target_id: string
+  relation_type: GraphRelationType
+  explanation?: string
+}): Promise<GraphRelationOut> {
+  return request<GraphRelationOut>("/graph/relations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function suggestGraphRelations(conceptId: string, maxCandidates = 6): Promise<GraphRelationOut[]> {
+  return request<GraphRelationOut[]>("/graph/suggestions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ concept_id: conceptId, max_candidates: maxCandidates }),
+  })
+}
+
+export async function approveGraphRelation(id: string): Promise<GraphRelationOut> {
+  return request<GraphRelationOut>(`/graph/relations/${id}/approve`, { method: "POST" })
+}
+
+export async function deleteGraphRelation(id: string): Promise<{ deleted: boolean }> {
+  return request(`/graph/relations/${id}`, { method: "DELETE" })
+}

@@ -613,3 +613,60 @@ export interface StudyStats {
   frequent_errors: { topic: string; errors: number }[]
   empty: boolean
 }
+
+/* --- Mapa de conocimientos (Fase 8, §14) --- */
+
+export type GraphNodeType = "concept" | "document" | "subject" | "topic" | "chapter"
+export type GraphOrigin = "structure" | "obsidian" | "manual" | "ai"
+export type GraphRelationType = "belongs_to" | "links_to" | "mentions" | "related" | "prerequisite" | "co_occurs"
+
+export interface GraphNode {
+  id: string
+  type: GraphNodeType
+  label: string
+  ref: Record<string, unknown>
+}
+
+export interface GraphEdge {
+  id: string
+  source_type: GraphNodeType
+  source_id: string
+  target_type: GraphNodeType
+  target_id: string
+  relation_type: GraphRelationType
+  origin: GraphOrigin
+  status: "approved" | "pending"
+  explanation: string | null
+  evidence: Record<string, unknown>[]
+  /** Id real en BD (solo relaciones manual/ai); null para las derivadas. */
+  relation_id: string | null
+}
+
+export interface KnowledgeGraph {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  counts_by_origin: Record<string, number>
+}
+
+export interface GraphConcept {
+  id: string
+  name: string
+  summary: string | null
+  aliases: string[]
+  source_refs: Record<string, unknown>[]
+  created_at: string | null
+}
+
+export interface GraphRelationOut {
+  id: string
+  source_type: GraphNodeType
+  source_id: string
+  target_type: GraphNodeType
+  target_id: string
+  relation_type: GraphRelationType
+  origin: GraphOrigin
+  status: "approved" | "pending"
+  explanation: string | null
+  evidence: Record<string, unknown>[]
+  model: string | null
+}

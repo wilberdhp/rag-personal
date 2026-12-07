@@ -5,7 +5,7 @@ construye una biblioteca consultable con RAG (Ollama + Qdrant), integra tu bóve
 convierte tu material de estudio en flashcards, evaluaciones y rutas de aprendizaje. Todo se ejecuta
 en tu ordenador, sin servicios de IA en la nube.
 
-> **Estado: Fase 7 completada y verificada** (Fases 1-6 + plataforma de estudio: tutor, resúmenes, flashcards SM-2, evaluaciones y rutas).
+> **Estado: Fase 8 completada y verificada** (Fases 1-7 + mapa de conocimientos con origen por relación y aprobación de sugerencias IA).
 > El plan completo tiene 9 fases; ver [Fases de implementación](#fases-de-implementación).
 
 ---
@@ -211,6 +211,33 @@ dominio de la sección 17 (migración 0006):
   evaluaciones (respuestas nunca expuestas, 409 en doble entrega), rutas con progreso y
   estadísticas solo reales.
 
+
+### Fase 8 — Mapa de conocimientos
+
+Visualización de las relaciones entre los conocimientos almacenados (sección 14), con los modelos
+KnowledgeConcept y KnowledgeRelation (migración 0007):
+
+- **Fuentes reales, cada arista con origen declarado**: estructura (asignatura→documento,
+  tema→documento, capítulo→documento desde las notas), enlaces explícitos de Obsidian (resueltos
+  con las mismas claves que el escáner: basename, ruta sin extensión y título), relaciones
+  manuales del usuario y sugerencias de IA.
+- **La IA sugiere, el usuario aprueba**: toda sugerencia nace `pending` y solo pasa a `approved`
+  con la aprobación explícita; se distinguen visualmente (punteadas naranjas) de las manuales y
+  se pueden rechazar (se eliminan).
+- **Sin similitud vectorial como única prueba (§14)**: las candidatas nacen de **co-ocurrencia
+  real** en fragmentos de la biblioteca (FTS5 con respaldo LIKE); la evidencia (fragmentos,
+  páginas y conteo) se conserva y se muestra. El LLM solo clasifica el tipo (`related`,
+  `prerequisite` con dirección) y redacta la explicación; sin LLM la relación queda como
+  `co_occurs` con su evidencia — nunca se inventa.
+- **Interfaz**: grafo SVG con layout de fuerzas propio (sin dependencias nuevas), zoom y
+  desplazamiento, colores por tipo de nodo (concepto/documento/asignatura/tema/capítulo),
+  filtros por origen con contadores, panel de detalle por nodo y arista, alta de conceptos y
+  relaciones manuales, y flujo de aprobación de sugerencias.
+- **Pruebas**: 13 nuevas (total **180**): validación de relaciones manuales (404/409/422), grafo
+  desde estructura real, resolución de enlaces de Obsidian (enlaces rotos ignorados), filtro por
+  origen, sugerencias solo con co-ocurrencia y evidencia real, no duplicado de pares ya
+  conectados, flujo completo aprobar/rechazar y clasificación del LLM cuando está disponible.
+
 ## Arquitectura (resumen)
 
 ```
@@ -319,7 +346,7 @@ Toda la configuración vive en variables con prefijo `PKAI_` (copia
 ## Pruebas
 
 ```bash
-npm run test:api        # 167 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian, multimodal, estudio
+npm run test:api        # 180 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian, multimodal, estudio, mapa de conocimientos
 ```
 
 Las interacciones con Ollama/Qdrant se simulan con `httpx.MockTransport`; los escenarios de

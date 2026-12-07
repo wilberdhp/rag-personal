@@ -199,6 +199,17 @@ Además, el chat en modo «aprendizaje» acepta `tutor_mode` (simple, technical,
 socratic, problem_solving, exam_prep, review) y `knowledge_level` (beginner, intermediate,
 advanced) para el tutor personal (§13.B).
 
+## Fase 8 (implementada) — Mapa de conocimientos (prefijo `/api/v1/graph`)
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/graph` | Grafo completo: nodos (conceptos, documentos, asignaturas, temas, capítulos), aristas con `origin` (structure/obsidian/manual/ai), `status` y `relation_id` real. Parámetros: `include_pending`, `origins`. |
+| GET/POST/DELETE | `/graph/concepts`, `/graph/concepts/{id}` | Conceptos explícitos (nombre único, resumen y alias); al eliminar se quitan sus relaciones. |
+| POST | `/graph/relations` | Relación **manual** (origen `manual`, aprobada por definición); valida tipos, existencia de extremos y auto-relaciones; 409 si duplica. |
+| DELETE | `/graph/relations/{id}` | Elimina una relación (también rechaza sugerencias IA). |
+| POST | `/graph/relations/{id}/approve` | Aprueba una sugerencia IA pendiente; 409 para relaciones ya decididas o manuales. |
+| POST | `/graph/suggestions` | Sugerencias para un concepto: candidatas por **co-ocurrencia real** en fragmentos (evidencia conservada); el LLM (si está disponible) clasifica `related`/`prerequisite` con dirección; sin LLM quedan `co_occurs`. Nacen `pending`. |
+
 ## Endpoints planificados (según especificación §16)
 
 | Dominio | Rutas | Fase |
