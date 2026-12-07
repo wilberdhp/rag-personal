@@ -1,0 +1,112 @@
+import type {
+  DeleteResult,
+  DocumentDetail,
+  DocumentFilters,
+  DocumentItem,
+  HealthResponse,
+  ImportResult,
+  JobItem,
+  Paginated,
+  ChunkItem,
+  SystemModelsResponse,
+  SystemStatus,
+} from "@/types/api"
+
+/** URL base de la API; configurable con VITE_API_URL (ver apps/web/.env). */
+export const API_URL =
+  import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000/api/v1"
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string
+  ) {
+    super(message)
+    this.name = "ApiError"
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}${path}`, init)
+  } catch {
+    throw new ApiError(
+      0,
+      `No se pudo conectar con la API local (${API_URL}). ¿Está arrancada?`
+    )
+  }
+  if (!res.ok) {
+    throw new ApiError(res.status, `La API respondió ${res.status} en ${path}`)
+  }
+  return (await res.json()) as T
+}
+
+function queryString(filters: Record<string, string | number | undefined>): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") params.set(key, String(value))
+  }
+  return params.toString()
+}
+
+/**
+ * Sube un archivo a la biblioteca. Los casos controlados del backend (409
+ * duplicado, 400 validación) se convierten en ImportResult en lugar de
+ * excepciones, para poder mostrarlos por archivo en la interfaz.
+ */
+async function uploadDocument(file: File, subject?: string): Promise<ImportResult> {
+  const form = new FormData()
+  form.append("file", file)
+  if (subject) form.append("subject", subject)
+
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}/documents`, { method: "POST", body: form })
+  } catch {
+    throw new ApiError(0, `No se pudo conectar con la API local (${API_URL}).`)
+  }
+  const json = (await res.json().catch(() => null)) as
+    | ImportResult
+    | { detail: unknown }
+    | null
+
+  if (res.ok) return json as ImportResult
+  const detail = (json as { detail?: unknown } | null)?.detail
+  if (
+    detail &&
+    typeof detail === "object" &&
+    "status" in detail &&
+    (detail as ImportResult).status === "duplicate"
+  ) {
+    return detail as ImportResult
+  }
+  if (typeof detail === "string") throw new ApiError(res.status, detail)
+  throw new ApiError(res.status, `La API respondió ${res.status} al importar el archivo.`)
+}
+
+/** Endpoints implementados: Fase 1 (sistema) y Fase 2 (biblioteca e ingesta). */
+export const api = {
+  health: () => request<HealthResponse>("/health"),
+  systemStatus: () => request<SystemStatus>("/system/status"),
+  systemModels: () => request<SystemModelsResponse>("/system/models"),
+
+  documents: {
+    list: (filters: DocumentFilters) =>
+      request<Paginated<DocumentItem>>(`/documents?${queryString(filters)}`),
+    detail: (id: string) => request<DocumentDetail>(`/documents/${id}`),
+    chunks: (id: string, limit = 20, offset = 0) =>
+      request<Paginated<ChunkItem>>(`/documents/${id}/chunks?${queryString({ limit, offset })}`),
+    remove: (id: string, purgeFile = false) =>
+      request<DeleteResult>(`/documents/${id}?purge_file=${purgeFile}`, { method: "DELETE" }),
+    reindex: (id: string) => request<JobItem>(`/documents/${id}/reindex`, { method: "POST" }),
+    upload: uploadDocument,
+  },
+
+  ingestion: {
+    jobs: (filters: { status?: string; document_id?: string; limit?: number; offset?: number }) =>
+      request<Paginated<JobItem>>(`/ingestion/jobs?${queryString(filters)}`),
+    retry: (jobId: string) => request<JobItem>(`/ingestion/jobs/${jobId}/retry`, { method: "POST" }),
+    cancel: (jobId: string) => request<JobItem>(`/ingestion/jobs/${jobId}/cancel`, { method: "POST" }),
+  },
+}

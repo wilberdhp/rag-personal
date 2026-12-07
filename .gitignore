@@ -1,0 +1,32 @@
+# --- Node / frontend ---
+node_modules/
+dist/
+*.local
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# --- Configuración local (nunca commitear el .env real) ---
+.env
+.env.*
+!.env.example
+
+# --- Datos de la aplicación (configurables via PKAI_DATA_DIR) ---
+# Documentos originales, índices, backups y metadatos locales.
+data/documents/*
+data/processed/*
+data/extracted-images/*
+data/temporary/*
+data/backups/*
+data/metadata/*
+!data/**/.gitkeep
+
+# --- Sistema operativo ---
+.DS_Store
+Thumbs.db

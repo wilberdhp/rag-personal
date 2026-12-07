@@ -1,0 +1,31 @@
+# Personal Knowledge AI — Infraestructura local (Fase 1)
+#
+# Qdrant es la base vectorial del índice RAG (colección knowledge_chunks, Fase 3).
+# El servicio queda enlazado ÚNICAMENTE a localhost; no se expone a la red.
+#
+# Arranque:   docker compose -f infrastructure/compose.yaml up -d
+# Parada:     docker compose -f infrastructure/compose.yaml down
+# Verificar:  curl http://127.0.0.1:6333/healthz
+#
+# Los datos se conservan en el volumen Docker "qdrant_storage" (sobreviven a
+# reinicios y recreaciones del contenedor). Para backups ver docs/development.md.
+
+name: personal-knowledge-ai
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: pkai-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6333:6333" # REST API
+      - "127.0.0.1:6334:6334" # gRPC
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    environment:
+      # Payload en disco para no mantener todo en RAM (hardware objetivo: 32 GB, GTX 1650)
+      QDRANT__STORAGE__ON_DISK_PAYLOAD: "true"
+      QDRANT__SERVICE__HTTP_PORT: 6333
+
+volumes:
+  qdrant_storage:

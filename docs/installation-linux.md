@@ -1,0 +1,137 @@
+# Guía de instalación en Linux
+
+Guía completa para dejar Personal Knowledge AI funcionando en Linux (aplicable también a macOS con
+variaciones mínimas). Al terminar podrás abrir la interfaz en http://127.0.0.1:5173 y ver el estado
+de todos los servicios.
+
+## 1. Requisitos previos
+
+- **Python ≥ 3.10**: `python3 --version` (en Ubuntu/Debian: `sudo apt install python3 python3-venv python3-pip`).
+- **Node.js ≥ 20**: `node --version` (recomendado vía [nvm](https://github.com/nvm-sh/nvm): `nvm install 20`).
+- **Docker con Compose**: `docker compose version`.
+- **Git** para versionar tu copia.
+
+## 2. Obtener el proyecto
+
+```bash
+cd ~/proyectos            # tu carpeta de proyectos
+# coloca aquí la carpeta personal-knowledge-ai (o clona tu repositorio)
+cd personal-knowledge-ai
+git init                  # si aún no es un repositorio
+```
+
+## 3. Qdrant (base vectorial)
+
+```bash
+docker compose -f infrastructure/compose.yaml up -d
+curl http://127.0.0.1:6333/healthz     # → {"status":"ok"} (o versiones antiguas: GET /)
+```
+
+Los datos se guardan en el volumen Docker `qdrant_storage` y sobreviven a reinicios. El servicio
+solo está accesible en `127.0.0.1` (no se publica en la red local).
+
+Para detenerlo: `docker compose -f infrastructure/compose.yaml down`.
+
+## 4. Ollama (inferencia local)
+
+```bash
+# Instalación oficial (Linux)
+curl -fsSL https://ollama.com/install.sh | sh
+
+# Servicio (el instalador suele dejarlo como servicio systemd; si no)
+ollama serve &
+
+# Comprobar
+curl http://127.0.0.1:11434/api/version
+```
+
+### Descargar los modelos
+
+Los nombres por defecto de la configuración son `gemma4:12b` (chat), `gemma4:26b` (avanzado,
+opcional) y `embeddinggemma` (embeddings). **Comprueba qué etiquetas existen y cuáles prefieres**
+con `ollama list` tras descargarlas; el tamaño del modelo de chat debe caber en tu RAM/VRAM
+(GTX 1650 con 4 GB: usa variantes cuantizadas pequeñas o modelos de 4-8B).
+
+```bash
+ollama pull gemma4:12b        # ajusta la etiqueta a la que exista realmente
+ollama pull embeddinggemma
+ollama list                   # ver los nombres exactos instalados
+```
+
+> La aplicación **no asume** que los modelos estén instalados: los detecta mediante la API de
+> Ollama y los muestra como *No instalado* / *Sin comprobar* según el estado real.
+
+## 5. Configuración del backend
+
+```bash
+cd services/api
+cp .env.example .env
+# Edita .env si necesitas cambiar rutas (PKAI_DATA_DIR puede apuntar fuera del repo)
+# o los nombres de modelos según tu `ollama list`.
+cd ../..
+```
+
+### Opcional: Docling como procesador PDF principal
+
+La extracción de PDF funciona por defecto con PyMuPDF (ligero, incluido). Si quieres el
+procesamiento con Docling (mejor con tablas y estructura compleja; descarga torch):
+
+```bash
+cd services/api
+.venv/bin/pip install -e ".[docling]"
+cd ../..
+```
+
+La biblioteca usa Docling automáticamente cuando está instalado; con PyMuPDF conserva además el
+número de página exacto por fragmento (citas con página).
+
+## 6. Arrancar el backend
+
+```bash
+npm run dev:api        # crea .venv, instala dependencias, aplica migraciones y arranca uvicorn en 127.0.0.1:8000
+```
+
+Comprobaciones:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/health
+curl http://127.0.0.1:8000/api/v1/system/status
+# Documentación interactiva: abre http://127.0.0.1:8000/docs
+```
+
+## 7. Arrancar el frontend
+
+En otra terminal:
+
+```bash
+npm run dev:web        # instala node_modules y arranca Vite en 127.0.0.1:5173
+```
+
+Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
+
+- La pill del topbar muestra **API local** en verde.
+- Tarjeta **Base de datos** en verde (SQLite operativa).
+- **Ollama** y **Qdrant** en verde si ambos servicios están arrancados; si no, en rojo con el
+  comando de arranque sugerido — eso es el comportamiento de degradación previsto.
+- **Configuración** muestra tus valores reales y la tabla de modelos instalados.
+- **Biblioteca**: arrastra un PDF o un `.md`; en unos segundos pasa a *Procesado* y al expandirlo
+  se ven sus fragmentos con capítulo/páginas. Subir el mismo archivo dos veces muestra el aviso
+  de duplicado (SHA-256).
+
+## 8. Problemas frecuentes
+
+| Síntoma | Causa probable | Solución |
+| --- | --- | --- |
+| Pill roja "API sin conexión" | Backend no arrancado | `npm run dev:api` y mira el log |
+| `Errno 98 address already in use` | Puerto 8000 ocupado | `PKAI_PORT=8001 npm run dev:api` (y `VITE_API_URL` en el frontend) |
+| Ollama "Sin conexión" | Servicio parado | `ollama serve` (o `systemctl start ollama`) |
+| Qdrant "Sin conexión" | Contenedor parado | `docker compose -f infrastructure/compose.yaml up -d` |
+| Modelo marcado "No instalado" | Etiqueta distinta en `ollama list` | Ajusta `PKAI_CHAT_MODEL` / `PKAI_EMBEDDING_MODEL` en `services/api/.env` |
+| CORS bloqueado | Frontend en otro puerto | Añade el origen a `PKAI_CORS_ORIGINS` y reinicia el backend |
+| Importación rechazada | Formato no soportado en Fase 2 / tamaño / duplicado | Solo PDF y Markdown; revisa el mensaje del panel de importación |
+| Documento en "Error" al procesar | PDF dañado o protegido | El mensaje del detalle lo explica; corrige el archivo y usa «Reintentar» |
+
+## 9. Detener todo
+
+- Backend / frontend: `Ctrl+C` en su terminal.
+- Qdrant: `docker compose -f infrastructure/compose.yaml down` (los datos del índice se conservan).

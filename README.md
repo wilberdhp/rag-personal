@@ -1,0 +1,197 @@
+# Personal Knowledge AI
+
+Plataforma **privada y local-first** de conocimiento y aprendizaje: reúne tus documentos y apuntes,
+construye una biblioteca consultable con RAG (Ollama + Qdrant), integra tu bóveda de Obsidian y
+convierte tu material de estudio en flashcards, evaluaciones y rutas de aprendizaje. Todo se ejecuta
+en tu ordenador, sin servicios de IA en la nube.
+
+> **Estado: Fase 2 completada y verificada** (infraestructura + biblioteca documental).
+> El plan completo tiene 9 fases; ver [Fases de implementación](#fases-de-implementación).
+
+---
+
+## Qué incluye la entrega actual
+
+### Fase 1 — Infraestructura
+
+- **Monorepositorio** con la separación frontend / backend / infraestructura / datos definida en la especificación.
+- **Backend FastAPI** (`/api/v1`) con:
+  - `GET /api/v1/health` — salud de la API, SQLite y conectividad con Ollama y Qdrant.
+  - `GET /api/v1/system/status` — estado global (base de datos, Ollama, Qdrant, modelos configurados y contadores reales de la biblioteca).
+  - `GET /api/v1/system/models` — modelos realmente instalados en Ollama (vía `/api/tags`), sin asumir nada.
+  - Configuración validada con pydantic-settings (prefijo `PKAI_`, archivo `.env`).
+  - SQLite creada y migrada en el arranque (WAL, FK activadas), árbol de datos generado.
+  - Degradación correcta: la API funciona aunque Ollama o Qdrant estén caídos, con mensajes claros.
+- **Frontend React + Vite + TypeScript** con:
+  - Tema oscuro por defecto y tema claro, tipografía **Geist**, diseño minimalista con Lucide Icons.
+  - Navegación lateral con las 12 secciones del menú principal, plegable y responsive.
+  - **Dashboard funcional** con el estado real de servicios, modelos y biblioteca (sin estadísticas inventadas).
+  - **Configuración** con vista de solo lectura de los valores activos y de los modelos instalados.
+  - Estados vacíos honestos para los módulos de fases posteriores (sin botones falsos).
+- **Infraestructura**: Docker Compose de Qdrant enlazado solo a `127.0.0.1`, scripts de arranque, `.env.example`.
+
+### Fase 2 — Biblioteca documental
+
+- **Importación de PDF y Markdown** (individual o por lotes) con validación estricta:
+  extensión permitida, límite de tamaño (`PKAI_MAX_UPLOAD_MB`), rechazo de archivos vacíos,
+  protección anti path-traversal en los nombres.
+- **Extracción de texto**: Docling como procesador principal si está instalado (extra `[docling]`);
+  respaldo PyMuPDF siempre disponible, con encabezados detectados por tamaño de fuente, tablas,
+  número de página por bloque y metadatos (título, autor, idioma).
+- **Chunking estructural**: respeta capítulos > encabezados > párrafos; tablas y código atómicos;
+  400–700 tokens configurables (`PKAI_CHUNK_SIZE_TOKENS`, `PKAI_CHUNK_OVERLAP_TOKENS`) con
+  solapamiento; cada fragmento guarda capítulo, sección, ruta de encabezados y páginas de origen.
+- **Cola de trabajos persistente en SQLite** (sin Redis/Celery): trabajos consultables, reintentos,
+  cancelación segura entre etapas, recuperación de trabajos interrumpidos tras reiniciar y
+  garantía de no procesar dos veces el mismo documento a la vez (`PKAI_INGESTION_WORKERS`).
+- **Registro de documentos** con todos los metadatos de la especificación (título, autor, idioma,
+  categoría, SHA-256, tamaño, páginas, fechas, estado). Un documento solo pasa a "procesado"
+  cuando la extracción y la fragmentación terminaron con éxito (nada de "indexado por subirlo").
+- **Control de duplicados** por SHA-256 (índice único) y **detección de modificaciones** al
+  reprocesar (hash nuevo → metadatos actualizados y nota en el trabajo).
+- **Interfaz de Biblioteca funcional**: zona de arrastrar y soltar, tabla con filtros (estado,
+  formato, búsqueda), detalle expandible con metadatos y fragmentos, reprocesado, eliminación
+  (el original se conserva por defecto) y panel de la cola con reintentos.
+- **Migraciones Alembic** (0001: `documents`, `chunks`, `ingestion_jobs`) aplicadas al arrancar.
+- **Pruebas**: 48 pruebas de backend — incluye los seis escenarios de aceptación de importación
+  (PDF válido, Markdown, duplicados, documento dañado, recuperación tras interrupción y
+  reprocesado de documento modificado).
+
+## Arquitectura (resumen)
+
+```
+┌──────────────────────────┐        ┌─────────────────────────────┐
+│  apps/web (React+Vite)   │  HTTP  │  services/api (FastAPI)     │
+│  127.0.0.1:5173          │───────▶│  127.0.0.1:8000  (/api/v1)  │
+└──────────────────────────┘        └──────────┬──────────────────┘
+                                               │
+                        ┌──────────────────────┼──────────────────────┐
+                        ▼                      ▼                      ▼
+                 Ollama 127.0.0.1:11434  Qdrant 127.0.0.1:6333   SQLite (fichero)
+                 modelos locales         índice vectorial         metadatos (fuente
+                 (chat/embeddings/visión) knowledge_chunks         de verdad)
+```
+
+Diagramas completos (arquitectura, pipeline RAG, base de datos) en
+[`docs/architecture.md`](docs/architecture.md).
+
+## Requisitos previos
+
+| Herramienta | Versión | Uso |
+| --- | --- | --- |
+| Python | ≥ 3.10 | Backend FastAPI |
+| Node.js | ≥ 20 | Frontend React/Vite |
+| Docker | con Compose | Qdrant (base vectorial) |
+| Ollama | actual | Inferencia local (chat, embeddings, visión) |
+
+Hardware objetivo: Ryzen 7 5800H, 32 GB RAM, GTX 1650 — los valores por defecto están elegidos para
+ese perfil (modelos pequeños para tareas rutinarias, payload de Qdrant en disco).
+
+## Instalación rápida (Linux/macOS)
+
+La guía completa paso a paso está en [`docs/installation-linux.md`](docs/installation-linux.md)
+(y la de Windows en [`docs/installation-windows.md`](docs/installation-windows.md)). Resumen:
+
+```bash
+# 1. Qdrant (base vectorial, solo localhost)
+docker compose -f infrastructure/compose.yaml up -d
+
+# 2. Ollama (si no lo tienes: https://ollama.com/download)
+ollama serve &
+ollama pull gemma4:12b          # chat (ajusta los nombres a los que tengas)
+ollama pull embeddinggemma      # embeddings del RAG
+
+# 3. Backend (crea .venv e instala dependencias automáticamente)
+npm run dev:api                 # o: bash scripts/dev-api.sh
+
+# 4. Frontend (en otra terminal; instala node_modules automáticamente)
+npm run dev:web                 # o: bash scripts/dev-web.sh
+```
+
+Abre **http://127.0.0.1:5173**. El dashboard debe mostrar la API en verde, SQLite operativa y, si
+todo está arriba, Ollama y Qdrant operativos con el modelo activo marcado como *Instalado*.
+
+## Comandos
+
+| Acción | Comando |
+| --- | --- |
+| Backend con recarga | `npm run dev:api` |
+| Frontend con recarga | `npm run dev:web` |
+| Pruebas del backend | `npm run test:api` |
+| Qdrant arriba / abajo | `docker compose -f infrastructure/compose.yaml up -d` / `down` |
+| Documentación interactiva de la API | http://127.0.0.1:8000/docs |
+| Compilar el frontend | `npm run build:web` |
+
+## Estructura del proyecto
+
+```
+personal-knowledge-ai/
+├── apps/web/                 # Frontend React + Vite + TypeScript + Tailwind + shadcn/ui
+│   └── src/{components,features,hooks,layouts,lib,routes,stores,types}
+├── services/api/             # Backend FastAPI (Python)
+│   ├── app/{api,core,db,models,schemas,repositories,ingestion,rag,llm,vision,obsidian,study}
+│   └── tests/                # pytest (20 pruebas en Fase 1)
+├── infrastructure/compose.yaml   # Qdrant (solo 127.0.0.1)
+├── data/                     # documents/, processed/, extracted-images/, temporary/, backups/, metadata/
+├── scripts/                  # dev-api.sh, dev-web.sh, test-api.sh
+├── docs/                     # Guías de instalación, arquitectura, desarrollo y API
+├── package.json              # Workspaces npm (frontend) + scripts de la raíz
+└── README.md
+```
+
+Los módulos de fases futuras (`ingestion`, `rag`, `vision`, `obsidian`, `study`, `repositories`,
+`models`) ya existen como paquetes marcados con su fase, para que cada entrega se enchufe sin
+reestructurar nada.
+
+## Configuración
+
+Toda la configuración vive en variables con prefijo `PKAI_` (copia
+[`services/api/.env.example`](services/api/.env.example) a `services/api/.env`). Destacados:
+
+- `PKAI_DATA_DIR` — raíz de datos; puede apuntar **fuera del repositorio**.
+- `PKAI_CHAT_MODEL`, `PKAI_EMBEDDING_MODEL`, `PKAI_VISION_MODEL` — nombres según `ollama list`;
+  la app comprueba si están instalados y nunca los fija en el código.
+- `PKAI_OLLAMA_URL`, `PKAI_QDRANT_URL` — servicios locales (127.0.0.1 por defecto).
+- Parámetros RAG (tamaño de fragmento, solapamiento, top-k, umbral, búsqueda híbrida) ya
+  configurables para la Fase 3.
+
+## Seguridad y privacidad (ya aplicadas en Fase 1)
+
+- Todos los servicios enlazados a `127.0.0.1`; el puerto de Qdrant no se publica en interfaces externas.
+- CORS limitado a los orígenes del frontend local (`PKAI_CORS_ORIGINS`).
+- Sin credenciales, telemetría ni envío de documentos a servicios externos.
+- El `.env` real nunca se commitea (`.gitignore`); solo se versiona `.env.example`.
+
+## Pruebas
+
+```bash
+npm run test:api        # 48 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola
+```
+
+Las interacciones con Ollama/Qdrant se simulan con `httpx.MockTransport`; los escenarios de
+degradación (servicios caídos) usan puertos cerrados reales y los de ingesta procesan con el
+worker real dentro del lifespan del TestClient (generando PDFs de prueba con reportlab).
+La estrategia de pruebas por fase (RAG, Obsidian, estudio, persistencia) está descrita en
+[`docs/development.md`](docs/development.md).
+
+## Fases de implementación
+
+| Fase | Alcance | Estado |
+| --- | --- | --- |
+| 1 — Infraestructura | Monorepo, FastAPI, SQLite, Qdrant (Docker), Ollama, health checks, UI base | ✅ **Entregada y verificada** |
+| 2 — Biblioteca documental | Importación PDF/Markdown, extracción (Docling/PyMuPDF), chunking estructural, cola persistente, duplicados | ✅ **Entregada y verificada** |
+| 3 — Motor RAG | EmbeddingGemma, colección `knowledge_chunks`, búsqueda híbrida + RRF, citas verificables | ⏳ Siguiente |
+| 4 — Interfaz principal | Chat con dos modos, gestión documental, explorador, configuración editable | ⏳ |
+| 5 — Obsidian | Bóveda, sincronización incremental, borradores de IA, `obsidian://open` | ⏳ |
+| 6 — Multimodal | OCR, imágenes, visión con Ollama, referencias visuales | ⏳ |
+| 7 — Estudio | Tutor, resúmenes, flashcards (FSRS), evaluaciones, rutas, estadísticas reales | ⏳ |
+| 8 — Mapa de conocimiento | Grafo de notas/conceptos, sugerencias de IA marcadas, visualización interactiva | ⏳ |
+| 9 — Optimización | Evaluación del RAG (30-50 preguntas), rendimiento, backups, estabilidad | ⏳ |
+
+## Documentación
+
+- [`docs/installation-linux.md`](docs/installation-linux.md) — instalación completa en Linux.
+- [`docs/installation-windows.md`](docs/installation-windows.md) — instalación en Windows.
+- [`docs/architecture.md`](docs/architecture.md) — diagramas de arquitectura, pipeline RAG y base de datos.
+- [`docs/development.md`](docs/development.md) — desarrollo, pruebas, migraciones, añadir modelos, backups.
+- [`docs/api.md`](docs/api.md) — endpoints de `/api/v1` con ejemplos.

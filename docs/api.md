@@ -1,0 +1,109 @@
+# API `/api/v1`
+
+Documentación de los endpoints implementados. La especificación OpenAPI completa (con esquemas y
+ejemplos de respuesta) se sirve en **http://127.0.0.1:8000/docs** directamente del backend.
+
+Convenciones: JSON UTF-8, sin autenticación (aplicación local de un solo propietario enlazada a
+127.0.0.1), errores con mensaje comprensible, degradación con HTTP 200 e información de estado
+(capturada por la UI) en los endpoints de diagnóstico.
+
+## Fase 1 (implementada)
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/api/v1/health` | Salud de la API: base de datos, Ollama y Qdrant con latencias. `status: ok` mientras la API+SQLite funcionan. |
+| GET | `/api/v1/system/status` | Estado global: app, directorio de datos, SQLite, Ollama (versión, nº de modelos), Qdrant (versión) y estado de los 4 modelos configurados (`installed`: true/false/null). |
+| GET | `/api/v1/system/models` | Lista real de modelos instalados en Ollama (`/api/tags`) + estado de los configurados. |
+| GET | `/` | Metadatos de la API (nombre, versión, enlaces). |
+
+### Ejemplos
+
+```bash
+curl http://127.0.0.1:8000/api/v1/health
+curl http://127.0.0.1:8000/api/v1/system/status | jq
+curl http://127.0.0.1:8000/api/v1/system/models | jq '.installed[].name'
+```
+
+Respuesta típica de `/system/models` (con Ollama caído — degradación honesta):
+
+```json
+{
+  "ollama_reachable": false,
+  "detail": "Ollama no está accesible en http://127.0.0.1:11434: ConnectError",
+  "installed": [],
+  "configured": {
+    "chat": { "configured": "gemma4:12b", "installed": null },
+    "advanced_chat": { "configured": "gemma4:26b", "installed": null },
+    "embedding": { "configured": "embeddinggemma", "installed": null },
+    "vision": { "configured": null, "installed": null },
+    "available": []
+  }
+}
+```
+
+`installed: null` significa "no comprobable" (Ollama inaccesible o modelo sin configurar); la UI
+nunca lo muestra como "No instalado".
+
+## Fase 2 (implementada) — Biblioteca documental
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| POST | `/api/v1/documents` | Importa un archivo (multipart: `file`, `subject` opcional). Devuelve 201 con `ImportResult`; **409** si es duplicado (mismo SHA-256), 400 si el formato/tamaño/contenido es inválido. |
+| GET | `/api/v1/documents` | Listado paginado con filtros `status`, `format`, `subject`, `q` (título o nombre) y `limit`/`offset`. |
+| GET | `/api/v1/documents/{id}` | Detalle con metadatos, `chunks_count` y `total_tokens`. |
+| GET | `/api/v1/documents/{id}/chunks` | Fragmentos paginados con capítulo, sección, ruta de encabezados, páginas y tipo de contenido. |
+| DELETE | `/api/v1/documents/{id}` | Elimina el registro y sus fragmentos; `?purge_file=true` borra también el original (por defecto se conserva). |
+| POST | `/api/v1/documents/{id}/reindex` | Reprocesa el documento; detecta modificaciones por hash y actualiza metadatos. 202 con el trabajo en cola; 409 si ya hay trabajo activo. |
+| POST | `/api/v1/ingestion` | Importación en lote (multipart `files`), resultado por archivo sin abortar el resto. |
+| GET | `/api/v1/ingestion/jobs` | Lista la cola persistente con filtros `status` y `document_id`. |
+| GET | `/api/v1/ingestion/jobs/{id}` | Detalle de un trabajo (intentos, detalle, error). |
+| POST | `/api/v1/ingestion/jobs/{id}/retry` | Reencola un trabajo en error o cancelado. |
+| POST | `/api/v1/ingestion/jobs/{id}/cancel` | **Ampliación documentada (§18)**: cancelación segura; en cola es inmediata, en proceso se marca `cancel_requested` y se aplica en el punto seguro más cercano. |
+
+Estados de documento: `pending` → `processing` → `processed` / `error`. Estados de trabajo:
+`queued` → `running` → `completed` / `error` / `cancelled`. Un documento solo es `processed`
+tras verificar extracción y fragmentación reales.
+
+### Ejemplos
+
+```bash
+# Importar un Markdown con categoría
+curl -F "file=@apuntes.md" -F "subject=Física" http://127.0.0.1:8000/api/v1/documents | jq
+
+# Ver fragmentos con su ubicación estructural
+curl http://127.0.0.1:8000/api/v1/documents/{id}/chunks | jq '.items[0]'
+
+# Estado de la cola y reintento de un trabajo fallido
+curl "http://127.0.0.1:8000/api/v1/ingestion/jobs?status=error" | jq
+curl -X POST http://127.0.0.1:8000/api/v1/ingestion/jobs/{job_id}/retry | jq
+
+# Reprocesar tras editar el archivo (detecta modificación por hash)
+curl -X POST http://127.0.0.1:8000/api/v1/documents/{id}/reindex | jq
+```
+
+Respuesta de importación (201):
+
+```json
+{
+  "status": "created",
+  "message": "Documento importado y encolado para procesamiento.",
+  "document": { "id": "…", "title": "Cinemática — apuntes de física", "status": "pending", … },
+  "job": { "id": "…", "job_type": "import", "status": "queued", … }
+}
+```
+
+Además, `GET /api/v1/system/status` incluye ahora `counts` con los contadores reales de la
+biblioteca: `{ "documents": n, "chunks": n, "pages": n, "active_jobs": n }`.
+
+## Endpoints planificados (según especificación §16)
+
+| Dominio | Rutas | Fase |
+| --- | --- | --- |
+| Búsqueda | `POST /search`, `GET /search/history` | 3 |
+| Chat | `POST /chat`, `GET /conversations`, `GET/DELETE /conversations/{id}` | 4 |
+| Obsidian | `GET /obsidian/status`, `POST /obsidian/configure`, `POST /obsidian/sync`, `GET/POST /obsidian/notes`, `GET /obsidian/notes/{id}` | 5 |
+| Estudio | `GET/POST /study/subjects`, `GET/POST /study/flashcards`, `POST /study/reviews`, `POST /study/quizzes`, `GET /study/progress` | 7 |
+| Sistema | `GET/PUT /settings` (configuración editable desde la UI) | 4 |
+
+Los cambios sobre este contrato se documentan aquí y en `/docs` del backend a medida que se
+implementen (regla de desarrollo nº 16).

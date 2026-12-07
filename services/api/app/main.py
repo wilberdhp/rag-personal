@@ -1,0 +1,99 @@
+"""Punto de entrada de la API de Personal Knowledge AI.
+
+Arranque en desarrollo (desde ``services/api``):
+
+    uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
+Documentación interactiva: http://127.0.0.1:8000/docs
+
+El lifespan arranca el worker de ingesta (Fase 2) con recuperación de la cola
+persistente; al cerrar, los trabajos en cola quedan en SQLite y se retoman al
+reiniciar (sección 18 de la especificación).
+"""
+
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.routes import documents, health, ingestion, system
+from app.core.config import Settings, get_settings
+from app.core.logging import configure_logging
+from app.db.init_db import init_database
+from app.ingestion.worker import IngestionWorker
+
+logger = logging.getLogger(__name__)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Fábrica de la aplicación (permite tests con configuración aislada)."""
+    settings = settings or get_settings()
+    configure_logging(settings.log_level)
+
+    engine, session_factory = init_database(settings)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        worker = IngestionWorker(app.state.settings, app.state.session_factory)
+        app.state.worker = worker
+        recovered = worker.recover_and_start()
+        logger.info("Worker de ingesta iniciado (%d trabajo(s) en cola)", len(recovered))
+        try:
+            yield
+        finally:
+            worker.shutdown()
+
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        description=(
+            "API local para la biblioteca de conocimiento personal, el RAG con "
+            "Ollama/Qdrant y las herramientas de estudio. Aplicación de un solo "
+            "propietario, enlazada a localhost; sin servicios en la nube."
+        ),
+        docs_url="/docs",
+        lifespan=lifespan,
+    )
+
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.session_factory = session_factory
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    api_v1 = APIRouter(prefix="/api/v1")
+    api_v1.include_router(health.router)
+    api_v1.include_router(system.router)
+    api_v1.include_router(documents.router)
+    api_v1.include_router(ingestion.router)
+    app.include_router(api_v1)
+
+    @app.get("/", tags=["meta"], summary="Información básica de la API")
+    async def root() -> dict[str, str]:
+        return {
+            "name": settings.app_name,
+            "version": settings.app_version,
+            "docs": "/docs",
+            "health": "/api/v1/health",
+        }
+
+    logger.info(
+        "API creada (env=%s, data_dir=%s, ollama=%s, qdrant=%s)",
+        settings.environment,
+        settings.data_dir,
+        settings.ollama_url,
+        settings.qdrant_url,
+    )
+    return app
+
+
+app = create_app()
