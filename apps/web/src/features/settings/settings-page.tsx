@@ -11,6 +11,8 @@ import { useQuery } from "@tanstack/react-query"
 import { useSystemModels, useSystemStatus } from "@/hooks/use-system"
 import { getMultimodalProbe, getSettings, putSettings } from "@/lib/api"
 import { cn } from "@/lib/utils"
+
+import { MaintenanceCard } from "./maintenance-card"
 import type {
   InstalledModel,
   SettingFieldMeta,
@@ -411,6 +413,8 @@ export function SettingsPage() {
           </Card>
         </>
       )}
+
+      <MaintenanceCard />
 
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <RefreshCw className="h-3 w-3" aria-hidden /> Los cambios de modelo/URL reconstruyen los

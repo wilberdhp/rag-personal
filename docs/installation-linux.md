@@ -127,6 +127,11 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
 - **Wiki y conocimientos** (Fase 5): conecta tu bóveda Obsidian (ruta existente), pulsa
   «Sincronizar ahora» y revisa las notas sincronizadas; crea un borrador desde el chat con
   «Borrador en Obsidian» y comprueba el archivo en `04-Notas-IA/` de tu bóveda.
+- **Mantenimiento y evaluación** (Fase 9): en Configuración, la tarjeta
+  «Mantenimiento (Fase 9)» crea y restaura copias de seguridad, reconstruye el índice
+  léxico y mide latencias reales; en «Evaluación del RAG» defines casos con su fuente
+  esperada y obtienes hit@k, MRR y precisión de citas sobre recuperación real. El runbook
+  completo está en `docs/operations.md`.
 - **Mapa de conocimientos** (Fase 8): abre «Mapa de conocimientos» para ver el grafo con el
   origen de cada relación; crea conceptos y relaciones manuales, genera sugerencias con IA y
   apruébalas o recházalas desde el panel. Las sugerencias se apoyan en co-ocurrencia real en

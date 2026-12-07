@@ -11,6 +11,7 @@ import { LearningPathsPage } from "@/features/learning-paths/learning-paths-page
 import { LibraryPage } from "@/features/library/library-page"
 import { QuizzesPage } from "@/features/quizzes/quizzes-page"
 import { SearchPage } from "@/features/search/search-page"
+import { RagEvalPage } from "@/features/rag-eval/rag-eval-page"
 import { SettingsPage } from "@/features/settings/settings-page"
 import { StatsPage } from "@/features/stats/stats-page"
 import { TutorPage } from "@/features/study/tutor-page"
@@ -44,6 +45,7 @@ export const router = createBrowserRouter([
       { path: "/learning-paths", element: <LearningPathsPage /> },
       { path: "/stats", element: <StatsPage /> },
       { path: "/settings", element: <SettingsPage /> },
+      { path: "/eval", element: <RagEvalPage /> },
       { path: "*", element: <NotFound /> },
     ],
   },

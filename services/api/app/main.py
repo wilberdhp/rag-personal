@@ -18,8 +18,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.requests import Request
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import StarletteHTTPException
 
-from app.api.routes import chat, documents, graph, health, images, ingestion, search, study, system
+from app.api.routes import chat, documents, evaluation, graph, health, images, ingestion, maintenance, search, study, system
 from app.api.routes import obsidian as obsidian_routes
 from app.api.routes import settings as settings_routes
 from app.core.config import Settings, get_settings
@@ -111,6 +114,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(obsidian_routes.router)
     api_v1.include_router(study.router)
     api_v1.include_router(graph.router)
+    api_v1.include_router(maintenance.router)
+    api_v1.include_router(evaluation.router)
     api_v1.include_router(images.router)
     api_v1.include_router(documents.router)
     api_v1.include_router(ingestion.router)
@@ -134,7 +139,38 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings.ollama_url,
         settings.qdrant_url,
     )
+    _register_error_handlers(app)
     return app
 
+
+
+def _register_error_handlers(app: FastAPI) -> None:
+    """Manejo de fallos (Fase 9, §21): sobre de error consistente.
+
+    Mantiene la clave ``detail`` por compatibilidad y añade ``error``
+    (código + mensaje) para el frontend. Los errores no controlados se
+    registran completos en el log y nunca devuelven la traza al cliente.
+    """
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        # ``detail`` se conserva tal cual (str o dict, contrato previo); ``error``
+        # añade el sobre consistente código+mensaje para el frontend.
+        message = exc.detail if isinstance(exc.detail, str) else "Error en la petición."
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"detail": exc.detail, "error": {"code": exc.status_code, "message": message}},
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_error(request: Request, exc: Exception) -> JSONResponse:
+        logger.exception("Error no controlado en %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": "Error interno no esperado (registrado en el log del servidor).",
+                "error": {"code": 500, "message": "Error interno no esperado (registrado en el log del servidor)."},
+            },
+        )
 
 app = create_app()

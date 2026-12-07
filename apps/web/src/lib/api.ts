@@ -506,3 +506,88 @@ export async function approveGraphRelation(id: string): Promise<GraphRelationOut
 export async function deleteGraphRelation(id: string): Promise<{ deleted: boolean }> {
   return request(`/graph/relations/${id}`, { method: "DELETE" })
 }
+
+/* --- Mantenimiento y evaluación (Fase 9, §21/§22) --- */
+
+import type { BackupSummary, BenchmarkOut, EvalCase, EvalRun, IndexStatus, MemoryInfo } from "@/types/api"
+
+export async function createBackup(label?: string): Promise<BackupSummary> {
+  const suffix = label ? `?label=${encodeURIComponent(label)}` : ""
+  return request<BackupSummary>(`/system/backup${suffix}`, { method: "POST" })
+}
+
+export async function listBackups(): Promise<BackupSummary[]> {
+  return request<BackupSummary[]>("/system/backups")
+}
+
+export async function restoreBackup(name: string): Promise<{ restored: string; integrity_check: string; documents_files: number }> {
+  return request("/system/restore", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  })
+}
+
+export async function getIndexStatus(): Promise<IndexStatus> {
+  return request<IndexStatus>("/system/indexes")
+}
+
+export async function reindexIndexes(reembed = false): Promise<{ fts: Record<string, unknown>; qdrant: Record<string, unknown> }> {
+  return request("/system/reindex", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reembed }),
+  })
+}
+
+export async function runBenchmark(queries = 10, topK = 8): Promise<BenchmarkOut> {
+  return request<BenchmarkOut>("/system/benchmark", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ queries, top_k: topK }),
+  })
+}
+
+export async function listBenchmarks(limit = 5): Promise<BenchmarkOut[]> {
+  return request<BenchmarkOut[]>(`/system/benchmarks?limit=${limit}`)
+}
+
+export async function getMemoryInfo(): Promise<MemoryInfo> {
+  return request<MemoryInfo>("/system/memory")
+}
+
+export async function unloadModels(): Promise<{ unloaded: string; note: string }> {
+  return request("/system/memory/unload", { method: "POST" })
+}
+
+export async function listEvalCases(): Promise<EvalCase[]> {
+  return request<EvalCase[]>("/eval/cases")
+}
+
+export async function createEvalCase(body: { question: string; expected_document_title: string; expected_fragment?: string; notes?: string }): Promise<EvalCase> {
+  return request<EvalCase>("/eval/cases", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  })
+}
+
+export async function deleteEvalCase(id: string): Promise<{ deleted: boolean }> {
+  return request(`/eval/cases/${id}`, { method: "DELETE" })
+}
+
+export async function runRagEvaluation(topK = 5, useHybrid = false): Promise<EvalRun> {
+  return request<EvalRun>("/eval/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ top_k: topK, use_hybrid: useHybrid }),
+  })
+}
+
+export async function listEvalRuns(limit = 10): Promise<{ id: string; hit_rate: number; mrr: number; citation_precision: number; total_cases: number; top_k: number; hybrid_used: boolean; created_at: string }[]> {
+  return request(`/eval/runs?limit=${limit}`)
+}
+
+export async function getEvalRun(id: string): Promise<EvalRun> {
+  return request<EvalRun>(`/eval/runs/${id}`)
+}

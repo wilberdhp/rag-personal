@@ -210,6 +210,26 @@ advanced) para el tutor personal (§13.B).
 | POST | `/graph/relations/{id}/approve` | Aprueba una sugerencia IA pendiente; 409 para relaciones ya decididas o manuales. |
 | POST | `/graph/suggestions` | Sugerencias para un concepto: candidatas por **co-ocurrencia real** en fragmentos (evidencia conservada); el LLM (si está disponible) clasifica `related`/`prerequisite` con dirección; sin LLM quedan `co_occurs`. Nacen `pending`. |
 
+## Fase 9 (implementada) — Mantenimiento y evaluación (prefijos `/api/v1/system` y `/api/v1/eval`)
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| POST | `/system/backup?label=` | Copia de seguridad: ZIP con SQLite consistente + documentos + manifest (SHA-256, integridad). |
+| GET | `/system/backups` | Lista de copias con fecha, tamaño e integridad. |
+| POST | `/system/restore` | Restaura base y documentos desde una copia válida (validación de nombre, `integrity_check` previo, solo dentro de `data_dir`). |
+| GET | `/system/indexes` | Estado de índices: documentos, fragmentos, filas FTS, consistencia. |
+| POST | `/system/reindex` | Reconstrucción: FTS5 `rebuild` siempre; re-embedding opcional con el indexador real si Qdrant responde. |
+| POST/GET | `/system/benchmark`, `/system/benchmarks` | Latencias reales p50/p95 (léxica; híbrida si hay servicios) persistidas. |
+| GET | `/system/memory` | RSS real del proceso y objetos en GC (§18). |
+| POST | `/system/memory/unload` | Descarga el modelo de chat en Ollama (`keep_alive=0`); 503 si no está disponible. |
+| GET/POST/DELETE | `/eval/cases`, `/eval/cases/{id}` | Casos de evaluación (pregunta, fuente esperada, fragmento esperado, §22). |
+| POST | `/eval/run` | Ejecuta la evaluación: recuperación real, hit@k, MRR, precisión de citas, coincidencia de fragmento; corrida persistida. |
+| GET | `/eval/runs`, `/eval/runs/{id}` | Historial y detalle por caso para comparar configuraciones. |
+
+Además, desde la Fase 9 todas las respuestas de error mantienen el contrato
+previo (`detail`, str o dict) y añaden el sobre `error {code, message}`; los
+errores no controlados devuelven 500 genérico y quedan en el log del servidor.
+
 ## Endpoints planificados (según especificación §16)
 
 | Dominio | Rutas | Fase |

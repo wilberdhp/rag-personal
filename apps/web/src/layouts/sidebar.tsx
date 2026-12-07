@@ -3,6 +3,7 @@ import {
   BarChart3,
   ClipboardCheck,
   FileText,
+  FlaskConical,
   GraduationCap,
   Layers,
   LayoutDashboard,
@@ -62,6 +63,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     label: "Sistema",
     items: [
+      { to: "/eval", label: "Evaluación del RAG", icon: FlaskConical },
       { to: "/stats", label: "Estadísticas", icon: BarChart3 },
       { to: "/settings", label: "Configuración", icon: Settings },
     ],

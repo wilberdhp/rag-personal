@@ -5,7 +5,7 @@ construye una biblioteca consultable con RAG (Ollama + Qdrant), integra tu bóve
 convierte tu material de estudio en flashcards, evaluaciones y rutas de aprendizaje. Todo se ejecuta
 en tu ordenador, sin servicios de IA en la nube.
 
-> **Estado: Fase 8 completada y verificada** (Fases 1-7 + mapa de conocimientos con origen por relación y aprobación de sugerencias IA).
+> **Estado: Fase 9 completada y verificada — plan completo (Fases 1-9, secciones 2-22).**
 > El plan completo tiene 9 fases; ver [Fases de implementación](#fases-de-implementación).
 
 ---
@@ -238,6 +238,43 @@ KnowledgeConcept y KnowledgeRelation (migración 0007):
   origen, sugerencias solo con co-ocurrencia y evidencia real, no duplicado de pares ya
   conectados, flujo completo aprobar/rechazar y clasificación del LLM cuando está disponible.
 
+
+### Fase 9 — Optimización y estabilidad
+
+Última fase del plan (sección 21): la aplicación queda estable para uso diario.
+
+- **Copias de seguridad (§19)**: ZIP con la base SQLite (copia consistente vía
+  la API de backup, `integrity_check` registrado en el manifest), los
+  documentos originales y un manifest con SHA-256. La restauración valida el
+  nombre (sin path traversal), verifica la integridad antes de reemplazar,
+  cierra las conexiones y opera solo dentro de `data_dir`; la interfaz pide
+  confirmación explícita.
+- **Reconstrucción de índices**: comando oficial de FTS5 (`chunks_fts
+  'rebuild'`) para el índice léxico; re-embedding opcional reutilizando el
+  indexador real si Qdrant responde (si no, se informa y no se toca nada).
+  `GET /system/indexes` expone la consistencia real.
+- **Pruebas de rendimiento**: benchmark con consultas derivadas de fragmentos
+  reales, latencias p50/p95 persistidas para la vía léxica y la híbrida
+  (disponible solo si Ollama y Qdrant responden; si no, se indica en `notes`).
+- **Gestión de memoria (§18)**: RSS real del proceso y descarga de modelos de
+  Ollama (`keep_alive=0`); los límites de OCR/imágenes/embargo por lotes ya
+  existían como configuración editable.
+- **Evaluación del RAG (§22)**: casos con pregunta, fuente y fragmento
+  esperados; cada corrida ejecuta recuperación real y registra hit@k, MRR,
+  precisión de citas y coincidencia de fragmento, con historial persistido
+  para comparar configuraciones.
+- **Manejo de fallos**: sobre de error consistente (`detail` conservado +
+  `error {code, message}`) sin exponer trazas; los fallos no controlados se
+  registran en el log del servidor.
+- **Documentación final**: nuevo runbook `docs/operations.md` con todos los
+  procedimientos de mantenimiento.
+- **Pruebas**: 15 nuevas (total **195**): backup/restore de ida y vuelta
+  (documento borrado → restaurado con su fichero), rechazo de nombres
+  inválidos, FTS roto → reindexado → búsqueda restaurada, benchmark honesto
+  (sin datos y con datos), memoria, descarga de modelos sin Ollama (503),
+  CRUD de casos, métricas con fuentes correctas y erróneas, coincidencia de
+  fragmento y sobre de errores.
+
 ## Arquitectura (resumen)
 
 ```
@@ -346,7 +383,7 @@ Toda la configuración vive en variables con prefijo `PKAI_` (copia
 ## Pruebas
 
 ```bash
-npm run test:api        # 180 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian, multimodal, estudio, mapa de conocimientos
+npm run test:api        # 195 pruebas: config, health, sistema, clientes, parsers, chunker, PDF, biblioteca, cola, embeddings, Qdrant, RRF, FTS, búsqueda híbrida, chat RAG, indexación, configuración editable, Obsidian, multimodal, estudio, mapa de conocimientos, mantenimiento y evaluación del RAG
 ```
 
 Las interacciones con Ollama/Qdrant se simulan con `httpx.MockTransport`; los escenarios de

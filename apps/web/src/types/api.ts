@@ -670,3 +670,77 @@ export interface GraphRelationOut {
   evidence: Record<string, unknown>[]
   model: string | null
 }
+
+/* --- Mantenimiento y evaluación (Fase 9, §21/§22) --- */
+
+export interface BackupSummary {
+  name: string
+  bytes: number
+  created_at: string | null
+  documents_files: number | null
+  integrity_check: string | null
+  error: string | null
+}
+
+export interface IndexStatus {
+  documents: number
+  chunks: number
+  fts_rows: number | null
+  fts_consistent: boolean
+  needs_reindex: boolean
+}
+
+export interface BenchmarkOut {
+  id: string
+  queries: number
+  lexical_p50_ms: number
+  lexical_p95_ms: number
+  hybrid_p50_ms: number | null
+  hybrid_p95_ms: number | null
+  hybrid_available: boolean
+  index_counts: Record<string, unknown>
+  notes: string[]
+  created_at: string
+}
+
+export interface EvalCase {
+  id: string
+  question: string
+  expected_document_title: string
+  expected_fragment: string | null
+  notes: string | null
+  created_at: string | null
+}
+
+export interface EvalResultItem {
+  case_id: string
+  question: string
+  expected_document_title: string
+  found: boolean
+  rank: number | null
+  reciprocal_rank: number
+  citation_precision: number
+  fragment_found: boolean | null
+  retrieved: { document_id: string; document_title: string; chunk_id: string; score: number; page_start: number | null }[]
+}
+
+export interface EvalRun {
+  id: string
+  top_k: number
+  total_cases: number
+  hits: number
+  hit_rate: number
+  mrr: number
+  citation_precision: number
+  fragment_match_rate: number | null
+  hybrid_used: boolean
+  warnings: string[]
+  results: EvalResultItem[]
+  created_at: string | null
+}
+
+export interface MemoryInfo {
+  rss_kb: number | null
+  rss_mb: number | null
+  gc_objects: number
+}

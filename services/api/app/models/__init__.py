@@ -10,6 +10,8 @@ Fase 7: Subject, StudyPlan, StudyTopic, StudySummary, Flashcard, ReviewEvent,
 Quiz, QuizQuestion y QuizAttempt (plataforma de estudio, 0006 — §13/§17).
 Fase 8: KnowledgeConcept y KnowledgeRelation (mapa de conocimientos, 0007 —
 §14/§17: relaciones con origen declarado y aprobación de las sugeridas por IA).
+Fase 9: RagEvalCase, RagEvalRun y BenchmarkResult (optimización y estabilidad,
+0008 — §21/§22: evaluación del RAG con hit@k/MRR y mediciones reales).
 """
 
 from app.models.base import Base
@@ -17,6 +19,7 @@ from app.models.conversation import Conversation, Message
 from app.models.document import Chunk, Document, utcnow
 from app.models.images import ImageAsset
 from app.models.ingestion import IngestionJob
+from app.models.maintenance import BenchmarkResult, RagEvalCase, RagEvalRun
 from app.models.knowledge_graph import KnowledgeConcept, KnowledgeRelation
 from app.models.obsidian import ObsidianNote, ObsidianVault
 from app.models.search import SearchHistory
@@ -43,8 +46,11 @@ __all__ = [
     "IngestionJob",
     "KnowledgeConcept",
     "KnowledgeRelation",
+    "BenchmarkResult",
     "Message",
     "ObsidianNote",
+    "RagEvalCase",
+    "RagEvalRun",
     "ObsidianVault",
     "Quiz",
     "QuizAttempt",
