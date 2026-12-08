@@ -155,6 +155,7 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
 | --- | --- | --- |
 | Pill roja "API sin conexión" | Backend no arrancado | `npm run dev:api` y mira el log |
 | `Errno 98 address already in use` | Puerto 8000 ocupado | `PKAI_PORT=8001 npm run dev:api` (y `VITE_API_URL` en el frontend) |
+| `Warning: Invalid hook call … more than one copy of React` | Dos copias físicas de React (instalación antigua dentro de `apps/web` junto a la del workspace) o caché de prebundle de Vite obsoleta | Desde la raíz: `npm run clean && npm install` y arrancar de nuevo; si persiste, regenerar el prebundle una vez con `npm run dev:web -- --force`. Las instalaciones siempre desde la raíz (el workspace hoísta a `node_modules/`) |
 | Ollama "Sin conexión" | Servicio parado | `ollama serve` (o `systemctl start ollama`) |
 | Qdrant "Sin conexión" | Contenedor parado | `docker compose -f infrastructure/compose.yaml up -d` |
 | Modelo marcado "No instalado" | Etiqueta distinta en `ollama list` | Ajusta `PKAI_CHAT_MODEL` / `PKAI_EMBEDDING_MODEL` en `services/api/.env` |

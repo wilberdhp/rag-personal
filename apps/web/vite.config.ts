@@ -11,6 +11,12 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
+    // Garantía de una única copia de React en tiempo de resolución: si el
+    // árbol contiene react/react-dom en más de un sitio (p. ej. un
+    // node_modules antiguo dentro de apps/web junto al del workspace raíz),
+    // Vite usaría dos copias y React fallaría con «Invalid hook call» al
+    // renderizar providers como QueryClientProvider.
+    dedupe: ["react", "react-dom"],
   },
   server: {
     host: "127.0.0.1",

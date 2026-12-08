@@ -9,6 +9,7 @@
   "scripts": {
     "dev:web": "npm run dev --workspace apps/web",
     "build:web": "npm run build --workspace apps/web",
+    "clean": "rm -rf node_modules apps/web/node_modules node_modules/.vite apps/web/node_modules/.vite",
     "preview:web": "npm run preview --workspace apps/web",
     "dev:api": "bash scripts/dev-api.sh",
     "test:api": "bash scripts/test-api.sh"
