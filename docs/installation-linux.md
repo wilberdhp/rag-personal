@@ -162,8 +162,68 @@ Abre **http://127.0.0.1:5173**. Criterio de éxito de las Fases 1 y 2:
 | CORS bloqueado | Frontend en otro puerto | Añade el origen a `PKAI_CORS_ORIGINS` y reinicia el backend |
 | Importación rechazada | Formato no soportado en Fase 2 / tamaño / duplicado | Solo PDF y Markdown; revisa el mensaje del panel de importación |
 | Documento en "Error" al procesar | PDF dañado o protegido | El mensaje del detalle lo explica; corrige el archivo y usa «Reintentar» |
+| API en Docker: Ollama "Sin conexión" | Ollama solo escucha en `127.0.0.1` y el contenedor llega por el bridge | Override de systemd con `OLLAMA_HOST=0.0.0.0` (§10.1) y `systemctl restart ollama` |
+| API en Docker: `connection refused` a Ollama | Firewall (ufw/firewalld) bloquea el tráfico del bridge de Docker hacia el host | Permite 11434 desde los bridges: `sudo ufw allow in on br-+ to any port 11434 proto tcp` |
+| Compose aborta: `PKAI_VAULT_PATH` requerido | Falta `infrastructure/.env` o la variable está vacía | `cp infrastructure/.env.example infrastructure/.env` y define tu ruta absoluta |
 
 ## 9. Detener todo
 
 - Backend / frontend: `Ctrl+C` en su terminal.
 - Qdrant: `docker compose -f infrastructure/compose.yaml down` (los datos del índice se conservan).
+
+## 10. Ejecución con Docker (pila completa)
+
+Alternativa a las secciones 3-7: **UI, API y Qdrant** corren en contenedores; Ollama y tu bóveda
+de Obsidian siguen en tu PC. Requiere Docker Engine con el plugin Compose
+(`docker compose version`).
+
+### 10.1 Ollama accesible desde los contenedores (solo la primera vez)
+
+El contenedor llega al host por la interfaz del bridge, no por loopback: Ollama debe escuchar en
+`0.0.0.0` (por defecto solo atiende `127.0.0.1`):
+
+```bash
+sudo systemctl edit ollama
+# añade estas líneas y guarda:
+#   [Service]
+#   Environment="OLLAMA_HOST=0.0.0.0"
+sudo systemctl restart ollama
+```
+
+Los modelos que ya tengas descargados (`ollama list`) se usan tal cual: **Ollama no se
+contenedoriza**, conserva su GPU y su almacenamiento. Si usas firewall, permite el puerto 11434
+desde los bridges de Docker (ver §8).
+
+### 10.2 Arranque de la pila
+
+```bash
+# Ruta ABSOLUTA de tu bóveda en infrastructure/.env (usa $HOME, no ~)
+cp infrastructure/.env.example infrastructure/.env
+nano infrastructure/.env            # PKAI_VAULT_PATH=$HOME/Obsidian/MiVault
+
+# Construir y levantar (web + api + qdrant)
+docker compose -f infrastructure/compose.yaml up -d --build
+```
+
+- **UI**: http://127.0.0.1:8080 — nginx sirve la SPA y reenvía `/api/v1` al backend (sin CORS y
+  con soporte de streaming para el chat).
+- **API**: http://127.0.0.1:8000 (Swagger en `/docs`). Al arrancar crea los directorios de datos
+  y aplica las migraciones Alembic automáticamente.
+- **Qdrant**: http://127.0.0.1:6333 (solo localhost, como en modo nativo).
+
+### 10.3 Conectar tu bóveda de Obsidian
+
+La carpeta del host se monta **solo lectura** en `/data/vault` del contenedor. Con la pila
+arriba, conecta la bóveda desde la UI (**Wiki → conectar**) usando la ruta `/data/vault`: la app
+indexa y sincroniza tus notas reales sin riesgo de modificarlas. Si además quieres que escriba
+sus borradores IA en `04-Notas-IA/` de la bóveda, cambia `:ro` por `:rw` en
+`infrastructure/compose.yaml` y recrea el servicio (`up -d --force-recreate api`).
+
+### 10.4 Datos, actualización y parada
+
+- Los datos de la app (SQLite, PDFs procesados, imágenes) viven en el volumen `pkai_data`; el
+  índice vectorial en `qdrant_storage`. Ambos sobreviven a `down`/`up`. **`down -v` los borra.**
+- Tras cambios de código: `docker compose -f infrastructure/compose.yaml up -d --build`.
+- Logs y parada: `docker compose -f infrastructure/compose.yaml logs -f api` / `... down`.
+- Los ajustes de modelos (`PKAI_CHAT_MODEL`, etc.) se fijan en el bloque `environment:` del
+  servicio `api` en `infrastructure/compose.yaml` (el contenedor no lee `services/api/.env`).

@@ -28,7 +28,7 @@ en tu ordenador, sin servicios de IA en la nube.
   - **Dashboard funcional** con el estado real de servicios, modelos y biblioteca (sin estadísticas inventadas).
   - **Configuración** con vista de solo lectura de los valores activos y de los modelos instalados.
   - Estados vacíos honestos para los módulos de fases posteriores (sin botones falsos).
-- **Infraestructura**: Docker Compose de Qdrant enlazado solo a `127.0.0.1`, scripts de arranque, `.env.example`.
+- **Infraestructura**: Docker Compose con la pila completa opcional (UI + API + Qdrant enlazados solo a `127.0.0.1`), scripts de arranque y plantillas `.env`.
 
 ### Fase 2 — Biblioteca documental
 
@@ -299,7 +299,7 @@ Diagramas completos (arquitectura, pipeline RAG, base de datos) en
 | --- | --- | --- |
 | Python | ≥ 3.10 | Backend FastAPI |
 | Node.js | ≥ 20 | Frontend React/Vite |
-| Docker | con Compose | Qdrant (base vectorial) |
+| Docker | con Compose | Pila completa opcional (web + API + Qdrant); Qdrant también en modo nativo |
 | Ollama | actual | Inferencia local (chat, embeddings, visión) |
 
 Hardware objetivo: Ryzen 7 5800H, 32 GB RAM, GTX 1650 — los valores por defecto están elegidos para
@@ -329,6 +329,15 @@ npm run dev:web                 # o: bash scripts/dev-web.sh
 Abre **http://127.0.0.1:5173**. El dashboard debe mostrar la API en verde, SQLite operativa y, si
 todo está arriba, Ollama y Qdrant operativos con el modelo activo marcado como *Instalado*.
 
+Alternativa con **Docker** (pila completa: UI + API + Qdrant en contenedores; Ollama y tu bóveda
+siguen en el host — requisitos y detalles en `docs/installation-linux.md` §10):
+
+```bash
+cp infrastructure/.env.example infrastructure/.env    # define PKAI_VAULT_PATH (ruta de tu bóveda)
+docker compose -f infrastructure/compose.yaml up -d --build
+# UI en http://127.0.0.1:8080 · API en http://127.0.0.1:8000
+```
+
 ## Comandos
 
 | Acción | Comando |
@@ -337,6 +346,7 @@ todo está arriba, Ollama y Qdrant operativos con el modelo activo marcado como 
 | Frontend con recarga | `npm run dev:web` |
 | Pruebas del backend | `npm run test:api` |
 | Qdrant arriba / abajo | `docker compose -f infrastructure/compose.yaml up -d` / `down` |
+| Pila Docker completa (web + api + qdrant) | `docker compose -f infrastructure/compose.yaml up -d --build` |
 | Documentación interactiva de la API | http://127.0.0.1:8000/docs |
 | Compilar el frontend | `npm run build:web` |
 
@@ -349,7 +359,7 @@ personal-knowledge-ai/
 ├── services/api/             # Backend FastAPI (Python)
 │   ├── app/{api,core,db,models,schemas,repositories,ingestion,rag,llm,vision,obsidian,study}
 │   └── tests/                # pytest (20 pruebas en Fase 1)
-├── infrastructure/compose.yaml   # Qdrant (solo 127.0.0.1)
+├── infrastructure/           # compose.yaml (pila Docker: web+api+qdrant) y .env.example
 ├── data/                     # documents/, processed/, extracted-images/, temporary/, backups/, metadata/
 ├── scripts/                  # dev-api.sh, dev-web.sh, test-api.sh
 ├── docs/                     # Guías de instalación, arquitectura, desarrollo y API

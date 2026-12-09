@@ -12,8 +12,12 @@ from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
-# app/db/migrations.py → [0]=db, [1]=app, [2]=services/api
-MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "migrations"
+# app/db/migrations.py → [0]=db, [1]=app, [2]=services/api.
+# En la imagen Docker el paquete se instala en site-packages, pero las
+# migraciones se copian junto al WORKDIR (/srv/api/migrations): se prefiere la
+# ruta relativa al paquete y, si no existe allí, la relativa al CWD.
+_PKG_MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
+MIGRATIONS_DIR = _PKG_MIGRATIONS if _PKG_MIGRATIONS.exists() else Path.cwd() / "migrations"
 
 
 def run_migrations(settings: Settings) -> None:

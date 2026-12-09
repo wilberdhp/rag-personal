@@ -1,18 +1,71 @@
-# Personal Knowledge AI — Infraestructura local (Fase 1)
+# Personal Knowledge AI — Infraestructura local (pila completa con Docker)
 #
-# Qdrant es la base vectorial del índice RAG (colección knowledge_chunks, Fase 3).
-# El servicio queda enlazado ÚNICAMENTE a localhost; no se expone a la red.
+# Servicios:
+#   web    → UI React servida por nginx; proxy /api/v1 → api:8000 (soporte SSE)
+#   api    → FastAPI + SQLite; crea los directorios de datos y aplica las
+#            migraciones Alembic automáticamente al arrancar
+#   qdrant → base vectorial del índice RAG (colección knowledge_chunks, Fase 3)
 #
-# Arranque:   docker compose -f infrastructure/compose.yaml up -d
+# Ollama NO se contenedoriza: sigue en el host con tu GPU y tus modelos. El
+# contenedor api lo alcanza vía host.docker.internal (host-gateway, necesario
+# en Linux). Requisito en el host: Ollama escuchando en 0.0.0.0; ver
+# docs/installation-linux.md → sección "Ejecución con Docker".
+#
+# La bóveda de Obsidian se monta SOLO LECTURA en /data/vault; la ruta se define
+# en infrastructure/.env (plantilla en .env.example). Si quieres que la app
+# escriba sus borradores IA en la bóveda, cambia ":ro" por ":rw".
+#
+# Arranque:   docker compose -f infrastructure/compose.yaml up -d --build
 # Parada:     docker compose -f infrastructure/compose.yaml down
-# Verificar:  curl http://127.0.0.1:6333/healthz
+# Verificar:  curl http://127.0.0.1:8000/api/v1/health
+#             curl http://127.0.0.1:6333/healthz
 #
-# Los datos se conservan en el volumen Docker "qdrant_storage" (sobreviven a
-# reinicios y recreaciones del contenedor). Para backups ver docs/development.md.
+# Los datos se conservan en los volúmenes Docker "qdrant_storage" y "pkai_data"
+# (sobreviven a reinicios y recreaciones del contenedor). Para backups ver
+# docs/development.md.
 
 name: personal-knowledge-ai
 
 services:
+  web:
+    build:
+      # La raíz es el contexto porque el package-lock.json de los workspaces
+      # npm vive allí (ver apps/web/Dockerfile y .dockerignore)
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    container_name: pkai-web
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80" # UI en http://127.0.0.1:8080
+    depends_on:
+      - api
+
+  api:
+    build: ../services/api
+    container_name: pkai-api
+    restart: unless-stopped
+    # host.docker.internal apunta al host; en Linux requiere host-gateway
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # Ollama en el host (GPU y modelos locales); no va dentro de Docker
+      PKAI_OLLAMA_URL: http://host.docker.internal:11434
+      # Qdrant por la red interna de compose (no por el puerto publicado)
+      PKAI_QDRANT_URL: http://qdrant:6333
+      PKAI_DATA_DIR: /data
+      PKAI_HOST: 0.0.0.0
+      PKAI_CORS_ORIGINS: http://127.0.0.1:8080,http://localhost:8080,http://127.0.0.1:5173,http://localhost:5173
+    volumes:
+      # Datos persistentes de la app (SQLite, PDF procesados, imágenes, temporales)
+      - pkai_data:/data
+      # Bóveda de Obsidian del host, solo lectura (ruta en infrastructure/.env)
+      - ${PKAI_VAULT_PATH:?Define PKAI_VAULT_PATH en infrastructure/.env}:/data/vault:ro
+    ports:
+      # Acceso directo a la API desde el host (paridad con el flujo sin Docker)
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      - qdrant
+
   qdrant:
     image: qdrant/qdrant:v1.12.4
     container_name: pkai-qdrant
@@ -29,3 +82,4 @@ services:
 
 volumes:
   qdrant_storage:
+  pkai_data:

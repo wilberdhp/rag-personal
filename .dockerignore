@@ -1,0 +1,18 @@
+# Contexto de build del frontend: la RAÍZ del repositorio (el package-lock.json
+# de los workspaces npm vive allí). Se excluye todo lo que el build no usa para
+# que el contexto enviado al daemon sea mínimo.
+.git/
+**/node_modules/
+**/__pycache__/
+**/.venv/
+**/.pytest_cache/
+data/
+docs/
+scripts/
+upload/
+services/
+infrastructure/
+apps/web/dist/
+*.zip
+**/.env
+**/.env.*

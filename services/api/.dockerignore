@@ -1,0 +1,15 @@
+# Contexto de build: services/api
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+tests/
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+*.db
+*.sqlite3
+data/
+.git/
